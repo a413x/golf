@@ -150,7 +150,7 @@ export function Game() {
   return (
     <>
       <Canvas shadows onContextMenu={(e) => e.preventDefault()}>
-        <SceneEnvironment />
+        <SceneEnvironment course={course} />
         <Suspense fallback={null}>
           {/* Фиксированный шаг 1/60 с аккумулятором: физика не зависит от частоты кадров (N-11). */}
           <Physics

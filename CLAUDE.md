@@ -104,3 +104,6 @@ RPG в стиле Diablo, платформер) за предсказуемос�
   в `src/scene/tiles/catalog.ts`, сборка трассы в `src/core/course.ts` (контракт `TileDef` получил
   поле `floor`). Детали реализации — `docs/architecture.md` §17. Модели Kenney копируем в
   `public/models/kenney/` поштучно, архивы `*.zip` в git не кладём.
+- Визуал сцены (трек G, 2026-11-29): трасса — «остров» над low-poly долиной, небо своим шейдером,
+  свет от локального HDR 512×256; вместо `ContactShadows` под трассой — статичная размытая тень
+  (`IslandShadow`), подробности в `docs/architecture.md` §9.
