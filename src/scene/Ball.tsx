@@ -1,0 +1,137 @@
+import {
+  BallCollider,
+  RigidBody,
+  useAfterPhysicsStep,
+  useBeforePhysicsStep,
+  useRapier,
+  type CollisionEnterPayload,
+} from '@react-three/rapier'
+import { useMemo, useRef } from 'react'
+import { rollingResistanceFactor, StopDetector, type XYZ } from '../core/ball-motion'
+import type { Vec3 } from '../core/math'
+import { getPhysicsConfig } from '../core/physics-config'
+import { events } from '../events'
+import type { BallHandle } from './ball-handle'
+import { usePhysicsConfig } from './usePhysicsConfig'
+
+interface BallProps {
+  handle: BallHandle
+  start: Vec3
+  /** Ниже этой высоты мяч считается улетевшим и возвращается на старт. */
+  killY?: number
+  /** steps — сколько шагов физики мяч катился после удара. */
+  onStopped?: (position: Vec3, steps: number) => void
+}
+
+const ZERO = { x: 0, y: 0, z: 0 }
+
+export function Ball({ handle, start, killY = -2, onStopped }: BallProps) {
+  const config = usePhysicsConfig()
+  const { rapier, world } = useRapier()
+  const detector = useMemo(() => new StopDetector(), [])
+  /** Скорость до шага: в onCollisionEnter скорость уже после отскока. */
+  const prevVel = useRef<XYZ>({ x: 0, y: 0, z: 0 })
+  const rollingSteps = useRef(0)
+  const downRay = useMemo(
+    () => new rapier.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 }),
+    [rapier],
+  )
+
+  useBeforePhysicsStep(() => {
+    const body = handle.body.current
+    if (!body) return
+    const cfg = getPhysicsConfig().ball
+    const v = body.linvel()
+    prevVel.current = { x: v.x, y: v.y, z: v.z }
+
+    // Сопротивление качению — только когда мяч касается пола.
+    const p = body.translation()
+    downRay.origin = p
+    const hit = world.castRay(
+      downRay,
+      cfg.radius + 0.02,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      body,
+    )
+    if (!hit) return
+    const k = rollingResistanceFactor(v, cfg.rollingDecel, world.timestep)
+    if (k === 1) return
+    body.setLinvel({ x: v.x * k, y: v.y, z: v.z * k }, true)
+    const w = body.angvel()
+    body.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true)
+  })
+
+  useAfterPhysicsStep(() => {
+    const body = handle.body.current
+    if (!body) return
+    const p = body.translation()
+
+    // TODO(волна 3): аут — событие outOfBounds и возврат на lastRestPosition через стор.
+    if (p.y < killY) {
+      body.setTranslation({ x: start[0], y: start[1], z: start[2] }, true)
+      body.setLinvel(ZERO, true)
+      body.setAngvel(ZERO, true)
+      handle.status.canShoot = true
+      detector.reset()
+      return
+    }
+
+    if (handle.status.canShoot) {
+      detector.reset()
+      rollingSteps.current = 0
+      return
+    }
+    rollingSteps.current++
+    const { speedThreshold, steps } = getPhysicsConfig().stop
+    if (detector.step(body.linvel(), speedThreshold, steps)) {
+      body.setLinvel(ZERO, true)
+      body.setAngvel(ZERO, true)
+      detector.reset()
+      handle.status.canShoot = true
+      onStopped?.([p.x, p.y, p.z], rollingSteps.current)
+    }
+  })
+
+  const onCollisionEnter = ({ manifold, other }: CollisionEnterPayload) => {
+    if (other.collider.isSensor()) return
+    const n = manifold.normal()
+    // Пол не считается: звук и тряска нужны только от стенок и препятствий.
+    if (Math.abs(n.y) > 0.7) return
+    const v = prevVel.current
+    const speed = Math.abs(v.x * n.x + v.y * n.y + v.z * n.z)
+    if (speed < 0.05) return
+    const kind = other.rigidBody?.isKinematic() ? 'obstacle' : 'wall'
+    events.emit('collision', { speed, kind })
+  }
+
+  return (
+    <RigidBody
+      ref={handle.body}
+      type="dynamic"
+      colliders={false}
+      position={[...start]}
+      ccd
+      canSleep={false}
+      linearDamping={config.ball.linearDamping}
+      angularDamping={config.ball.angularDamping}
+      onCollisionEnter={onCollisionEnter}
+    >
+      <BallCollider
+        args={[config.ball.radius]}
+        density={config.ball.density}
+        friction={config.ball.friction}
+        // Трение по минимуму, упругость по максимуму: работают значения пола и стенок.
+        frictionCombineRule={rapier.CoefficientCombineRule.Min}
+        restitution={0}
+        restitutionCombineRule={rapier.CoefficientCombineRule.Max}
+      />
+      <mesh ref={handle.mesh} castShadow scale={config.ball.radius}>
+        <sphereGeometry args={[1, 32, 16]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.35} />
+      </mesh>
+    </RigidBody>
+  )
+}
