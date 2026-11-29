@@ -3,6 +3,7 @@ import { TILE_CATALOG } from '../scene/tiles/catalog'
 import { buildCourse } from './course'
 import { LevelSchema } from './level-schema'
 import { levelFiles } from './levels'
+import { validateWater } from './water'
 
 describe('levels', () => {
   it('есть хотя бы один уровень', () => {
@@ -15,6 +16,13 @@ describe('levels', () => {
     expect(path).toContain(`${result.data?.id}.json`)
     expect(() => buildCourse(result.data!, TILE_CATALOG, 0.05)).not.toThrow()
   })
+
+  it.each(levelFiles)(
+    '%s: вода не перекрывает старт, лунку и пол, не уходит от трассы',
+    (_, data) => {
+      expect(validateWater(LevelSchema.parse(data), TILE_CATALOG)).toEqual([])
+    },
+  )
 
   it('id уровней уникальны', () => {
     const ids = levelFiles.map(([, data]) => LevelSchema.parse(data).id)

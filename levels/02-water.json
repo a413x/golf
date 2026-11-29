@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "02-water",
+  "name": "Мостик",
+  "par": 3,
+  "strokeLimit": 8,
+  "start": { "cell": [0, 0] },
+  "tiles": [
+    { "type": "end", "cell": [0, 0], "rot": 180 },
+    { "type": "straight", "cell": [0, 1], "rot": 0 },
+    { "type": "corner", "cell": [0, 2], "rot": 270 },
+    { "type": "open", "cell": [1, 2], "rot": 90 },
+    { "type": "open", "cell": [2, 2], "rot": 90 },
+    { "type": "open", "cell": [3, 2], "rot": 90 },
+    { "type": "hole-round", "cell": [4, 2], "rot": 90 }
+  ],
+  "elements": [
+    { "kind": "water", "from": [1, 1], "to": [4, 1] },
+    { "kind": "water", "from": [0, 3], "to": [4, 3] }
+  ]
+}
