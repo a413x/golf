@@ -17,7 +17,7 @@ RPG в стиле Diablo, платформер) за предсказуемос�
 - Перед изменением кода сверяемся с `docs/architecture.md`. Решения, которые расходятся с документами,
   отражаем и в документах, и в разделе «Принятые решения» этого файла.
 - Контракты (`src/core/types.ts`, `src/events.ts`, `src/core/level-schema.ts` со схемами в `src/core/elements/`,
-  `src/core/colliders.ts`)
+  `src/core/colliders.ts`, `src/scene/elements/types.ts`)
   меняем только отдельным коммитом: на них опираются параллельные треки.
 - Команды: `npm run dev`, `npm run lint`, `npm test`, `npm run build`, `npm run validate-levels`.
 

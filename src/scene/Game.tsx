@@ -1,7 +1,8 @@
 import { Canvas } from '@react-three/fiber'
-import { Physics } from '@react-three/rapier'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { Physics, useBeforePhysicsStep } from '@react-three/rapier'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { buildCourse, KILL_Y } from '../core/course'
+import type { Vec3 } from '../core/math'
 import { DEFAULT_PHYSICS_CONFIG } from '../core/physics-config'
 import { DEBUG_ENABLED, PHYSICS_DEBUG_DEFAULT } from '../debug/flag'
 import { events } from '../events'
@@ -12,6 +13,9 @@ import { FollowCamera } from './camera/FollowCamera'
 import { BallTrail, Particles } from './effects'
 import { AimIndicator } from './input/AimIndicator'
 import { createAimState, useShotInput } from './input/useShotInput'
+import { Elements } from './elements/Elements'
+import type { ElementContext } from './elements/types'
+import { SceneEnvironment } from './Environment'
 import { Level } from './Level'
 import { TILE_CATALOG } from './tiles/catalog'
 import { usePhysicsConfig } from './usePhysicsConfig'
@@ -61,6 +65,14 @@ function usePhaseDriver(ball: BallHandle, start: readonly [number, number, numbe
   }, [phase, paused, ball, start])
 }
 
+/** Часы уровня: шаги физики с загрузки лунки (F-34). Внутри <Physics>, на паузе не идут. */
+function LevelClock({ clock }: { clock: { current: number } }) {
+  useBeforePhysicsStep((world) => {
+    clock.current += world.timestep
+  })
+  return null
+}
+
 /** Отладочная клавиша R — начать лунку заново. */
 function useDebugKeys() {
   useEffect(() => {
@@ -97,6 +109,11 @@ export function Game() {
     [level],
   )
   const loads = useLoadCount()
+  const clock = useRef(0)
+  // Часы уровня обнуляются при каждой загрузке лунки.
+  useEffect(() => {
+    clock.current = 0
+  }, [loads])
   usePhaseDriver(ball, course.start)
   useDebugKeys()
   useEffect(() => {
@@ -109,27 +126,31 @@ export function Game() {
     else game.ballStopped(position)
   }
 
+  const ballLost = (reason: 'water' | 'outOfBounds', position: Vec3) => {
+    const game = gameStore.getState()
+    if (game.phase !== 'rolling') return
+    if (reason === 'water') events.emit('water', { position })
+    else events.emit('outOfBounds', {})
+    game.outOfBounds()
+  }
+
   const onOut = () => {
     const p = ball.body.current?.translation()
-    if (p) events.emit('outOfBounds', {})
-    gameStore.getState().outOfBounds()
+    ballLost('outOfBounds', p ? [p.x, p.y, p.z] : course.start)
+  }
+
+  const ctx: ElementContext = {
+    level,
+    course,
+    ball,
+    levelTime: () => clock.current,
+    ballLost,
   }
 
   return (
     <>
       <Canvas shadows onContextMenu={(e) => e.preventDefault()}>
-        <color attach="background" args={['#bfe3f5']} />
-        <ambientLight intensity={0.8} />
-        <directionalLight
-          position={[4, 8, 3]}
-          intensity={1.6}
-          castShadow
-          shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-8}
-          shadow-camera-right={8}
-          shadow-camera-top={8}
-          shadow-camera-bottom={-8}
-        />
+        <SceneEnvironment />
         <Suspense fallback={null}>
           {/* Фиксированный шаг 1/60 с аккумулятором: физика не зависит от частоты кадров (N-11). */}
           <Physics
@@ -139,7 +160,9 @@ export function Game() {
             gravity={[0, -config.world.gravity, 0]}
             debug={physicsDebug}
           >
+            <LevelClock clock={clock} />
             <Level key={level.id} course={course} ball={ball} />
+            <Elements key={`e-${level.id}`} ctx={ctx} />
             <Ball
               handle={ball}
               start={course.start}
