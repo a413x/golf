@@ -19,7 +19,7 @@
 
 ### Этап 0. Каркас проекта и контракты — 1–1,5 вечера
 
-- Vite + React + TS strict, ESLint, Prettier, Vitest.
+- Vite + React + TS strict, oxlint, Prettier, Vitest.
 - Зависимости стека: R3F, drei, `@react-three/rapier`, zustand, zod, leva, Howler.
 - Структура каталогов из architecture §3 (пустые модули).
 - GitHub Actions: lint → test → build → deploy на Pages, `base` в `vite.config.ts` (N-30, N-33).
@@ -49,7 +49,7 @@
 
 - Импорт Kenney Minigolf Kit: выбрать GLB, определить `TILE_SIZE` и масштаб, подогнать гравитацию
   и пороги под масштаб (architecture §16).
-- `scripts/validate-levels.ts` в CI (F-44, N-31).
+- Проверка уровней в `src/core/levels.test.ts` дополняется проверками по каталогу тайлов (F-44, N-31).
 - `tiles/catalog.ts`: коллайдеры для первых ~8 тайлов (прямая, поворот, горка, лунка, торцы).
 - `core/buildColliders` + `Level.tsx`; загрузка уровней через `import.meta.glob`, HMR JSON (F-40, F-41, F-43).
 - Лунка: проём, стакан, сенсор (F-21). Подбор размера проёма.
@@ -196,7 +196,7 @@ git worktree на своей ветке; ветки сливаются в `main`
 |---|---|---|---|
 | 1 | Этап 0 и контракты | весь каркас | одна сессия |
 | 2 | **A.** Прототип удара (этап 1) | `scene/Ball`, `input/`, `camera/`, `physics-config` | ты: играть и оценивать |
-| | **B.** Логика и тесты (части этапов 3, 5) | `core/phases`, `scoring`, `save`, `scripts/validate-levels` | без присмотра |
+| | **B.** Логика и тесты (части этапов 3, 5) | `core/phases`, `scoring`, `save`, `core/levels.test` | без присмотра |
 | | **C.** Интерфейс на заглушке store (части этапов 3, 5) | `ui/*`, `stores/settings`, `i18n/` | проверка вёрстки |
 | | **D.** Звук и эффекты в тестовой сцене (часть этапа 6) | `audio/`, `scene/effects/` | подбор звуков |
 | 3 | Склейка: тайлы, лунка, вертикальный срез (этапы 2–3) | `Level.tsx`, `tiles/`, `stores/game` | одна сессия + ты |

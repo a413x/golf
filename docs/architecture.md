@@ -15,7 +15,7 @@
 | Звук | Howler.js | Спрайты звуков, разблокировка аудио по первому жесту, громкость. Около 10 КБ. |
 | Отладка | leva + debug-рендер Rapier | Подстройка физики без перезапуска (F-53, N-23). |
 | Тесты | Vitest | Тот же конфиг, что у Vite. |
-| Линтер / формат | ESLint + Prettier | Стандартно (N-30). |
+| Линтер / формат | oxlint + Prettier | oxlint идёт в шаблоне Vite и быстрый; Prettier форматирует код, Markdown не трогает (N-30). |
 | Деплой | GitHub Pages + GitHub Actions | Решено в требованиях. |
 
 Версии берём актуальные стабильные на момент старта и фиксируем lock-файлом.
@@ -52,14 +52,19 @@ src/
   core/
     phases.ts          # автомат фаз: состояния, переходы (чистые функции)
     scoring.ts         # пар, лимит ударов, штрафы, термины birdie/bogey
-    level-schema.ts    # zod-схема уровня, собирает схемы элементов в union
+    math.ts            # Vec3, Cell, Rotation
+    types.ts           # КОНТРАКТ: Phase, GameState
+    colliders.ts       # КОНТРАКТ: TileDef, ColliderDef
+    level-schema.ts    # КОНТРАКТ: zod-схема уровня, собирает схемы элементов в union
+    levels.ts          # загрузка levels/*.json через import.meta.glob
+    levels.test.ts     # проверка всех уровней (npm run validate-levels)
     elements/          # zod-схема и чистая логика каждого элемента: water, obstacle, booster, teleport
     save.ts            # чтение/запись localStorage, версия схемы, миграции
     physics-config.ts  # все числа физики и удара в одном месте
   stores/
     game.ts            # партия: уровень, удары, фаза
     settings.ts        # громкость, «уменьшить движение»
-  events.ts            # типизированный event bus
+  events.ts            # КОНТРАКТ: GameEvents + типизированный event bus
   scene/
     Game.tsx           # <Canvas>, <Physics>, свет, окружение
     Level.tsx          # строит уровень из JSON
@@ -80,8 +85,6 @@ public/
   env/                 # локальный HDR для Environment
 levels/
   01-intro.json … 05-teleport.json
-scripts/
-  validate-levels.ts   # проверка уровней в CI
 ```
 
 ## 4. Автомат фаз
@@ -266,7 +269,7 @@ type ColliderDef =
 - Поле `version` позволяет менять формат и мигрировать старые уровни.
 - Список уровней задаётся порядком файлов в `levels/` через `import.meta.glob`. Vite сам даёт HMR
   при правке JSON (F-43): `Level.tsx` перестраивается, игра остаётся на текущем уровне.
-- `scripts/validate-levels.ts` в CI (N-31) проверяет: схему, известные `type` тайлов, наличие старта
+- `src/core/levels.test.ts` (Vitest, `npm run validate-levels`, в CI вместе с остальными тестами; N-31) проверяет: схему, известные `type` тайлов, наличие старта
   и лунки, отсутствие двух тайлов в одной клетке, парность телепортов.
 
 ## 8. Ввод и камера
@@ -350,7 +353,7 @@ type SaveV1 = {
 |---|---|
 | Автомат фаз, счёт, штрафы, лимит | Vitest, чистые функции `core/` |
 | Сохранение и миграции | Vitest с подменой localStorage |
-| Схема и содержимое уровней | `validate-levels.ts` в CI |
+| Схема и содержимое уровней | `src/core/levels.test.ts` в CI |
 | Физика уровней (желательно) | Headless-прогон в Node через `@dimforge/rapier3d-compat`: собрать коллайдеры уровня из каталога, поставить мяч на старт, ударить по нескольким направлениям, проверить, что мяч не провалился сквозь пол и остановился за отведённое время. Требует, чтобы сборка коллайдеров была в `core/`, без React. |
 | Всё остальное | Ручной плейтест по чек-листу из критериев приёмки |
 
@@ -359,9 +362,9 @@ type SaveV1 = {
 
 ## 14. Сборка и деплой
 
-- `vite.config.ts`: `base: '/<имя-репозитория>/'` для GitHub Pages.
-- Workflow `.github/workflows/deploy.yml` на push в `main`: install → lint → test → validate-levels →
-  build → `actions/deploy-pages`.
+- `vite.config.ts`: `base` берётся из переменной `BASE_PATH`; CI передаёт `/<имя-репозитория>/` для GitHub Pages.
+- Workflow `.github/workflows/deploy.yml`: на каждый push и PR — install → lint → test (включая уровни) → build;
+  на push в `main` ещё и `actions/deploy-pages`.
 - Ассеты Kenney лежат в репозитории (CC0, N-41), лицензии и атрибуция — в `public/CREDITS.txt` и README.
 
 ## 15. Ключевые решения
