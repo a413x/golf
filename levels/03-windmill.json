@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "id": "03-windmill",
+  "name": "Мельница",
+  "par": 3,
+  "strokeLimit": 8,
+  "start": { "cell": [0, 0] },
+  "tiles": [
+    { "type": "end", "cell": [0, 0], "rot": 180 },
+    { "type": "straight", "cell": [0, 1], "rot": 0 },
+    { "type": "straight", "cell": [0, 2], "rot": 0 },
+    { "type": "straight", "cell": [0, 3], "rot": 0 },
+    { "type": "straight", "cell": [0, 4], "rot": 0 },
+    { "type": "hole-round", "cell": [0, 5], "rot": 0 }
+  ],
+  "elements": [
+    {
+      "kind": "obstacle",
+      "model": "block",
+      "cell": [0, 2],
+      "motion": { "type": "rotate", "axis": "y", "period": 3 }
+    },
+    {
+      "kind": "obstacle",
+      "model": "windmill",
+      "cell": [0, 4],
+      "motion": { "type": "rotate", "axis": "z", "period": 4 }
+    }
+  ]
+}
