@@ -1,6 +1,11 @@
 Мини-гольф 3D — атрибуция ассетов
 ==================================
 
+Модели (public/models/kenney/)
+  Kenney — Minigolf Kit 3.1, https://kenney.nl/assets/minigolf-kit
+  Лицензия: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+  Спасибо Kenney (www.kenney.nl).
+
 Звуки (public/sounds/sfx.webm, public/sounds/sfx.mp3)
   Синтезированы для этого проекта скриптом scripts/gen-sounds.mjs
   (удар, стук о бортик и препятствие, всплеск, лунка, фанфара, аут, бустер, телепорт).

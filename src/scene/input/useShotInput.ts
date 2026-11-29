@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react'
 import { Plane, Raycaster, Vector2, Vector3 } from 'three'
 import { getPhysicsConfig, shotPower } from '../../core/physics-config'
 import { events } from '../../events'
+import { gameStore } from '../../stores/game'
 import type { BallHandle } from '../ball-handle'
 
 /** Данные прицела. Живут в ref-е и читаются индикатором в useFrame, не через store. */
@@ -72,10 +73,16 @@ export function useShotInput(ball: BallHandle, aim: AimState) {
       aim.power = shotPower(aim.drag, getPhysicsConfig().shot)
     }
 
+    /** Удар разрешён только в фазе aiming без паузы (F-05). */
+    const canShoot = () => {
+      const { phase, paused } = gameStore.getState()
+      return phase === 'aiming' && !paused
+    }
+
     const cancel = () => {
       if (!aim.active) return
-      // TODO(волна 3): cancelAim() в сторе.
       aim.active = false
+      gameStore.getState().cancelAim()
       if (pointerId !== null && el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId)
       pointerId = null
     }
@@ -87,12 +94,13 @@ export function useShotInput(ball: BallHandle, aim: AimState) {
       }
       if (e.button !== 0 || aim.active) return
       const body = ball.body.current
-      if (!body || !ball.status.canShoot) return
+      if (!body || !canShoot()) return
       const p = body.translation()
       const point = pointOnPlane(e, p.y)
       if (!point) return
       if (Math.hypot(point.x - p.x, point.z - p.z) > getPhysicsConfig().shot.grabRadius) return
-      // TODO(волна 3): beginAim() в сторе.
+      gameStore.getState().beginAim()
+      if (gameStore.getState().phase !== 'dragging') return
       aim.active = true
       aim.origin.set(p.x, p.y, p.z)
       update(point)
@@ -110,18 +118,20 @@ export function useShotInput(ball: BallHandle, aim: AimState) {
       if (!aim.active || e.pointerId !== pointerId || e.button !== 0) return
       const body = ball.body.current
       const shot = getPhysicsConfig().shot
-      if (!body || aim.drag < shot.minDrag || !ball.status.canShoot) {
+      if (!body || aim.drag < shot.minDrag || gameStore.getState().phase !== 'dragging') {
         cancel()
         return
       }
       const speed = aim.power * shot.maxSpeed
       const m = body.mass()
       const impulse = { x: aim.dir.x * speed * m, y: 0, z: aim.dir.z * speed * m }
+      // Сначала фаза, потом импульс: Ball проверяет остановку только в фазе rolling.
+      gameStore.getState().shoot([impulse.x, 0, impulse.z])
       body.applyImpulse(impulse, true)
-      // TODO(волна 3): shoot([impulse.x, 0, impulse.z]) в сторе вместо локального флага.
-      ball.status.canShoot = false
       events.emit('shot', { power: aim.power })
-      cancel()
+      aim.active = false
+      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId)
+      pointerId = null
     }
 
     const onKey = (e: KeyboardEvent) => {

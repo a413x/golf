@@ -1,23 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { formatVsPar, strokesWord } from '../i18n/ru'
-import { scoreLabel, scoreTerm, scoreTone } from './score-term'
+import { scoreLabel, scoreTone } from './score-term'
 
-describe('scoreTerm', () => {
-  it('называет результат относительно пара', () => {
-    expect(scoreTerm(1, 3)).toBe('holeInOne')
-    expect(scoreTerm(2, 5)).toBe('albatross')
-    expect(scoreTerm(2, 4)).toBe('eagle')
-    expect(scoreTerm(2, 3)).toBe('birdie')
-    expect(scoreTerm(3, 3)).toBe('par')
-    expect(scoreTerm(4, 3)).toBe('bogey')
-    expect(scoreTerm(5, 3)).toBe('doubleBogey')
-    expect(scoreTerm(6, 3)).toBe('tripleBogey')
-    expect(scoreTerm(8, 3)).toBe('over')
+describe('scoreLabel', () => {
+  it('хоул-ин-уан важнее игла на паре 3', () => {
+    expect(scoreLabel(1, 3)).toBe('Хоул-ин-уан!')
   })
 
-  it('хоул-ин-уан важнее игла на паре 3', () => {
-    expect(scoreTerm(1, 3)).toBe('holeInOne')
-    expect(scoreLabel(1, 3)).toBe('Хоул-ин-уан!')
+  it('подписывает термины из core/scoring', () => {
+    expect(scoreLabel(2, 3)).toBe('Бёрди')
+    expect(scoreLabel(3, 3)).toBe('Пар')
+    expect(scoreLabel(4, 3)).toBe('Богги')
+    expect(scoreLabel(2, 6)).toBe('-4 к пару')
   })
 
   it('большие отклонения подписывает числом', () => {

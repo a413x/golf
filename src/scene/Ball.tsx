@@ -11,21 +11,24 @@ import { rollingResistanceFactor, StopDetector, type XYZ } from '../core/ball-mo
 import type { Vec3 } from '../core/math'
 import { getPhysicsConfig } from '../core/physics-config'
 import { events } from '../events'
+import { gameStore } from '../stores/game'
 import type { BallHandle } from './ball-handle'
 import { usePhysicsConfig } from './usePhysicsConfig'
 
 interface BallProps {
   handle: BallHandle
   start: Vec3
-  /** Ниже этой высоты мяч считается улетевшим и возвращается на старт. */
-  killY?: number
-  /** steps — сколько шагов физики мяч катился после удара. */
-  onStopped?: (position: Vec3, steps: number) => void
+  /** Ниже этой высоты мяч считается вылетевшим за трассу (F-30). */
+  killY: number
+  /** Мяч остановился после удара. steps — сколько шагов физики он катился. */
+  onStopped: (position: Vec3, steps: number) => void
+  /** Мяч упал ниже killY. */
+  onOut: () => void
 }
 
 const ZERO = { x: 0, y: 0, z: 0 }
 
-export function Ball({ handle, start, killY = -2, onStopped }: BallProps) {
+export function Ball({ handle, start, killY, onStopped, onOut }: BallProps) {
   const config = usePhysicsConfig()
   const { rapier, world } = useRapier()
   const detector = useMemo(() => new StopDetector(), [])
@@ -69,29 +72,28 @@ export function Ball({ handle, start, killY = -2, onStopped }: BallProps) {
     if (!body) return
     const p = body.translation()
 
-    // TODO(волна 3): аут — событие outOfBounds и возврат на lastRestPosition через стор.
-    if (p.y < killY) {
-      body.setTranslation({ x: start[0], y: start[1], z: start[2] }, true)
-      body.setLinvel(ZERO, true)
-      body.setAngvel(ZERO, true)
-      handle.status.canShoot = true
-      detector.reset()
-      return
-    }
-
-    if (handle.status.canShoot) {
+    // Мяч катится только в фазе rolling: остановку и аут проверяем лишь в ней.
+    if (gameStore.getState().phase !== 'rolling') {
       detector.reset()
       rollingSteps.current = 0
       return
     }
+
+    if (p.y < killY) {
+      body.setLinvel(ZERO, true)
+      body.setAngvel(ZERO, true)
+      detector.reset()
+      onOut()
+      return
+    }
+
     rollingSteps.current++
     const { speedThreshold, steps } = getPhysicsConfig().stop
     if (detector.step(body.linvel(), speedThreshold, steps)) {
       body.setLinvel(ZERO, true)
       body.setAngvel(ZERO, true)
       detector.reset()
-      handle.status.canShoot = true
-      onStopped?.([p.x, p.y, p.z], rollingSteps.current)
+      onStopped([p.x, p.y, p.z], rollingSteps.current)
     }
   })
 

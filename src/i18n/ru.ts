@@ -25,9 +25,8 @@ export const ru = {
     credits: 'Благодарности',
     // N-41: только CC0 или аналогичные лицензии.
     assets: [
-      { what: 'Модели трасс', who: 'Kenney — Minigolf Kit', license: 'CC0' },
-      // TODO: уточнить после выбора звуков треком D (audio/).
-      { what: 'Звуки', who: 'Kenney — Audio packs', license: 'CC0' },
+      { what: 'Модели трасс', who: 'Kenney — Minigolf Kit (kenney.nl)', license: 'CC0' },
+      { what: 'Звуки', who: 'синтезированы для игры', license: 'CC0' },
     ],
     tech: 'Сделано на React Three Fiber и Rapier.',
   },

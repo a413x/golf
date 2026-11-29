@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { TILE_CATALOG } from '../scene/tiles/catalog'
+import { buildCourse } from './course'
 import { LevelSchema } from './level-schema'
 import { levelFiles } from './levels'
 
@@ -7,10 +9,11 @@ describe('levels', () => {
     expect(levelFiles.length).toBeGreaterThan(0)
   })
 
-  it.each(levelFiles)('%s проходит схему', (path, data) => {
+  it.each(levelFiles)('%s проходит схему и собирается из каталога тайлов', (path, data) => {
     const result = LevelSchema.safeParse(data)
     expect(result.success, result.error?.message).toBe(true)
     expect(path).toContain(`${result.data?.id}.json`)
+    expect(() => buildCourse(result.data!, TILE_CATALOG, 0.05)).not.toThrow()
   })
 
   it('id уровней уникальны', () => {

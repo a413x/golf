@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "id": "02-corner",
+  "name": "Поворот",
+  "par": 3,
+  "start": { "cell": [0, 0] },
+  "tiles": [
+    { "type": "end", "cell": [0, 0], "rot": 180 },
+    { "type": "straight", "cell": [0, 1], "rot": 0 },
+    { "type": "corner", "cell": [0, 2], "rot": 270 },
+    { "type": "straight", "cell": [1, 2], "rot": 90 },
+    { "type": "straight", "cell": [2, 2], "rot": 90 },
+    { "type": "hole-round", "cell": [3, 2], "rot": 90 }
+  ]
+}

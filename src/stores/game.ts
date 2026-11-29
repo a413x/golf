@@ -114,7 +114,8 @@ export function createGameStores({ levels, storage, emitter }: GameDeps): GameSt
   }))
 
   const persist = (next: SaveV1, extra: Partial<RecordsState> = {}) => {
-    save = next
+    // Настройки пишет stores/settings.ts в ту же запись: берём их свежими, чтобы не затереть.
+    save = { ...next, settings: storage.read().settings }
     storage.write(save)
     records.setState({ ...recordsFrom(save), ...extra })
   }

@@ -3,6 +3,7 @@
  * Сохранение внедряется функцией persist, по умолчанию настройки живут в памяти.
  */
 import { createStore, useStore } from 'zustand'
+import { readSettings, saveStorage, writeSettings, type SaveStorage } from '../core/save'
 
 export interface Settings {
   /** Громкость 0..1. */
@@ -77,9 +78,15 @@ export function createSettingsStore(persist: SettingsPersist = memoryPersist()) 
 
 export type SettingsStore = ReturnType<typeof createSettingsStore>
 
-// TODO(волна 3): заменить memoryPersist() на persist поверх core/save.ts трека B
-// (поле settings в SaveV1, ключ minigolf:save), чтобы настройки переживали перезагрузку.
-export const settingsStore = createSettingsStore()
+/** Настройки в общем сохранении (поле settings в SaveV1), через общий экземпляр saveStorage. */
+export function savePersist(storage: SaveStorage = saveStorage): SettingsPersist {
+  return {
+    load: () => readSettings(storage),
+    save: (settings) => writeSettings(storage, settings),
+  }
+}
+
+export const settingsStore = createSettingsStore(savePersist())
 
 export function useSettings(): SettingsState
 export function useSettings<T>(selector: (s: SettingsState) => T): T

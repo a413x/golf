@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { Vector3, type PerspectiveCamera as ThreePerspectiveCamera } from 'three'
 import { getPhysicsConfig } from '../../core/physics-config'
 import type { BallHandle } from '../ball-handle'
+import { getShakeOffset } from '../effects/camera-shake'
 import { usePhysicsConfig } from '../usePhysicsConfig'
 
 const ROTATE_LEFT = new Set(['ArrowLeft', 'KeyA'])
@@ -136,9 +137,12 @@ export function FollowCamera({ ball, initialYaw = 0 }: { ball: BallHandle; initi
       state.target.y + Math.sin(state.pitch) * state.distance,
       state.target.z + Math.cos(state.yaw) * horizontal,
     )
-    // TODO(волна 3): тряска камеры от трека D — cam.position.add(getShakeOffset()) из src/scene/effects/.
-    // Смещение добавляем после расчёта орбиты и до lookAt, чтобы тряска не копилась в yaw/pitch.
+    // Тряска — после расчёта орбиты, чтобы не копилась в yaw/pitch (F-72).
     cam.lookAt(state.target)
+    const [sx, sy, sz] = getShakeOffset()
+    cam.position.x += sx
+    cam.position.y += sy
+    cam.position.z += sz
   })
 
   return (

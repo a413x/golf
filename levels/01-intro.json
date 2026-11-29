@@ -5,9 +5,9 @@
   "par": 2,
   "start": { "cell": [0, 0] },
   "tiles": [
-    { "type": "start", "cell": [0, 0], "rot": 0 },
+    { "type": "end", "cell": [0, 0], "rot": 180 },
     { "type": "straight", "cell": [0, 1], "rot": 0 },
     { "type": "straight", "cell": [0, 2], "rot": 0 },
-    { "type": "hole", "cell": [0, 3], "rot": 0 }
+    { "type": "hole-round", "cell": [0, 3], "rot": 0 }
   ]
 }

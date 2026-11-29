@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Архивы ассетов: в репозитории только нужные модели из public/models/
+*.zip

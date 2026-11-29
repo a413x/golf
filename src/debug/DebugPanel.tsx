@@ -113,8 +113,12 @@ export default function DebugPanel({ physicsDebug, onPhysicsDebug }: DebugPanelP
   })
   return (
     <>
-      <Leva theme={{ sizes: { rootWidth: '360px', controlWidth: '150px' } }} />
-      <Stats />
+      <Leva
+        collapsed
+        titleBar={{ position: { x: 0, y: 64 } }}
+        theme={{ sizes: { rootWidth: '360px', controlWidth: '150px' } }}
+      />
+      <Stats className="debug-stats" />
       {(Object.keys(LABELS) as (keyof PhysicsConfig)[]).map((g) => (
         <GroupControls key={g} group={g} />
       ))}
