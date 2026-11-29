@@ -90,13 +90,13 @@ export const DEFAULT_PHYSICS_CONFIG: PhysicsConfig = {
     friction: 1,
   },
   surface: {
-    greenFriction: 0.8,
+    greenFriction: 0.2,
     greenRestitution: 0.05,
     wallFriction: 0.1,
-    wallRestitution: 0.7,
+    wallRestitution: 0.8,
   },
   shot: {
-    maxSpeed: 9,
+    maxSpeed: 25,
     maxDrag: 1.6,
     minDrag: 0.12,
     curve: 1.6,
