@@ -49,6 +49,27 @@ function roundEnd(segments = 10): ColliderDef[] {
   })
 }
 
+/**
+ * Верх невидимых продолжений бортиков у приподнятых тайлов. Сильный удар через диагональ поворота
+ * влетает на горку на ~17 м/с, мяч отрывается на её выпуклом верху и летит над площадкой на высоте
+ * до ~0,5 м над полом: обычный верх 0,3 его не держит, и мяч улетал за трассу.
+ */
+const RAISED_WALL_TOP = 0.8
+
+/** Бортики-боксы тайла, продлённые вверх до top (над полом тайла); визуальные бортики не меняются. */
+function tallWalls(defs: ColliderDef[], top: number): ColliderDef[] {
+  return defs.map((d) => {
+    if (d.shape !== 'box' || d.material !== 'wall') return d
+    const bottom = d.position[1] - d.size[1] / 2
+    const height = top - bottom
+    return {
+      ...d,
+      size: [d.size[0], height, d.size[2]],
+      position: [d.position[0], bottom + height / 2, d.position[2]],
+    }
+  })
+}
+
 const model = (name: string) => `models/kenney/${name}.glb`
 const HOLE_CENTER = { position: [0, FLOOR_TOP, 0] as const }
 
@@ -114,6 +135,24 @@ export const TILE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   end: { model: model('end'), colliders: [wallX(-1), wallX(1), wallZ(1)] },
   /** Поворот: открыт в −x и −z, бортики по +x и +z. */
   corner: { model: model('corner'), colliders: [wallX(1), wallZ(1)] },
+  /**
+   * Поворот со срезанным углом (Kenney `skew-corner`): открыт в −x и −z, как `corner`, внешний угол
+   * срезан диагональным бортиком по линии x + z ≈ 0,03 (толщина 0,1), во внутреннем углу столбик.
+   * Пол у модели — треугольник; физический пол полный, но за бортик мяч не попадает.
+   */
+  'skew-corner': {
+    model: model('skew-corner'),
+    colliders: [
+      {
+        shape: 'box',
+        size: [WALL_T, h, 1.3],
+        position: [0.0165, y, 0.0165],
+        rotation: [0, -Math.PI / 4, 0],
+        material: 'wall',
+      },
+      { shape: 'box', size: [WALL_T, h, WALL_T], position: [-0.45, y, -0.45], material: 'wall' },
+    ],
+  },
   side: { model: model('side'), colliders: [wallX(1)] },
   open: { model: model('open'), colliders: [] },
   /** Лунка в тупике: закрыт со стороны +z. */
@@ -135,17 +174,17 @@ export const TILE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   // Приподнятые тайлы: обычная модель Kenney на высоте RAISED, без опор (плейтест 2026-11-30).
   'straight-raised': {
     model: model('straight'),
-    colliders: [wallX(-1), wallX(1)],
+    colliders: tallWalls([wallX(-1), wallX(1)], RAISED_WALL_TOP),
     elevation: RAISED,
   },
   'corner-raised': {
     model: model('corner'),
-    colliders: [wallX(1), wallZ(1)],
+    colliders: tallWalls([wallX(1), wallZ(1)], RAISED_WALL_TOP),
     elevation: RAISED,
   },
   'hole-round-raised': {
     model: model('hole-round'),
-    colliders: [wallX(-1, -0.5, 0), wallX(1, -0.5, 0), ...roundEnd()],
+    colliders: tallWalls([wallX(-1, -0.5, 0), wallX(1, -0.5, 0), ...roundEnd()], RAISED_WALL_TOP),
     hole: HOLE_CENTER,
     elevation: RAISED,
   },

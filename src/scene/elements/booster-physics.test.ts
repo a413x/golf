@@ -3,7 +3,8 @@
  * (scene/test-world.ts), бустер работает как booster.element.tsx: пока мяч касается зоны
  * (так срабатывает сенсор), перед шагом скорость вдоль направления доводится до targetSpeed.
  *
- * Уровень 4: прямая вдоль +z, в повороте бустер вправо (+x), за ним горка `ramp` на 0,5 м
+ * Уровень 4: прямая вдоль +z, поворот со срезанным углом (`skew-corner`) уводит мяч влево (−x),
+ * за поворотом бустер в сторону −x, горка `ramp` на 0,5 м (подножие x = −1,5, верх x = −2,5)
  * и приподнятая площадка с лункой.
  */
 import RAPIER from '@dimforge/rapier3d-compat'
@@ -64,66 +65,90 @@ function shoot(tw: TestWorld, speed: number, deg = 0, onStep?: () => void) {
   return { x: p.x, y: p.y, z: p.z }
 }
 
-/** Мяч на приподнятой площадке за горкой (центр выше середины подъёма). */
-const onPlateau = (p: { y: number }) => p.y > RAISED
+/**
+ * Мяч на приподнятой площадке за горкой (дальше верха горки x = −2,5) или в её лунке:
+ * в стакане лунки центр мяча ниже уровня площадки.
+ */
+const onPlateau = (p: { x: number; y: number }) => p.x < -2.5 && p.y > RAISED - 0.2
+
+/**
+ * Пускаем мяч из клетки поворота катиться к бустеру вдоль −x со скоростью speed (с качением)
+ * и ждём остановки. onStep вызывается после каждого шага.
+ */
+function rollToBooster(tw: TestWorld, speed: number, onStep?: () => void) {
+  const x = -0.2
+  const z = 3
+  tw.ball.setTranslation({ x, y: floorHeightAt(course, x, z)! + R, z }, true)
+  for (let i = 0; i < 5; i++) tw.step()
+  tw.ball.setLinvel({ x: -speed, y: 0, z: 0 }, true)
+  tw.ball.setAngvel({ x: 0, y: 0, z: speed / R }, true)
+  let slow = 0
+  for (let i = 0; i < 1200; i++) {
+    tw.step()
+    onStep?.()
+    const v = tw.ball.linvel()
+    if (Math.hypot(v.x, v.y, v.z) < C.stop.speedThreshold) {
+      if (++slow >= C.stop.steps) break
+    } else slow = 0
+  }
+  const p = tw.ball.translation()
+  return { x: p.x, y: p.y, z: p.z }
+}
+
+/** Скорость вдоль бустера в момент выхода мяча из его зоны. */
+function exitSpeed(tw: TestWorld, speed: number) {
+  let inside = false
+  let exit = 0
+  const end = rollToBooster(tw, speed, () => {
+    const p = tw.ball.translation()
+    const now = inBoosterZone(zone, [p.x, p.y, p.z], R)
+    if (inside && !now && exit === 0) {
+      const v = tw.ball.linvel()
+      exit = v.x * dir[0] + v.z * dir[2]
+    }
+    inside = now
+  })
+  return { exit, end }
+}
 
 describe('бустер разгоняет мяч и завозит на горку (F-32)', () => {
-  it.each([3.6, 4.2, 5, 6, 7.5])(
-    'удар %d м/с: на выходе из бустера скорость вдоль него ≈ targetSpeed, мяч на площадке',
+  it.each([1, 2, 3, 4])(
+    'въезд %d м/с: на выходе из бустера скорость вдоль него ≈ targetSpeed, мяч на площадке',
     (speed) => {
       const tw = world(true)
-      let inside = false
-      let exitSpeed = 0
-      const end = shoot(tw, speed, 0, () => {
-        const p = tw.ball.translation()
-        const now = inBoosterZone(zone, [p.x, p.y, p.z], R)
-        if (inside && !now && exitSpeed === 0) {
-          const v = tw.ball.linvel()
-          exitSpeed = v.x * dir[0] + v.z * dir[2]
-        }
-        inside = now
-      })
+      const { exit, end } = exitSpeed(tw, speed)
       expect(tw.entered(), 'мяч не доехал до бустера').toBe(true)
-      // Последний разгон — до шага, на шаге немного съедают трение и сопротивление качению;
-      // быстрый мяч ещё и сохраняет скорость вдоль прямой и чиркает по бортику поворота.
-      expect(exitSpeed / booster.targetSpeed).toBeGreaterThan(0.92)
-      expect(exitSpeed / booster.targetSpeed).toBeLessThanOrEqual(1.001)
+      // Последний разгон — до шага, на шаге немного съедают трение и сопротивление качению.
+      expect(exit / booster.targetSpeed).toBeGreaterThan(0.92)
+      expect(exit / booster.targetSpeed).toBeLessThanOrEqual(1.001)
       expect(onPlateau(end), `мяч остановился в ${JSON.stringify(end)}`).toBe(true)
     },
   )
 
   it('скорость на выходе не зависит от того, как медленно мяч въехал', () => {
-    const exits = [3.4, 3.8, 4.6].map((speed) => {
-      const tw = world(true)
-      let inside = false
-      let exit = 0
-      shoot(tw, speed, 0, () => {
-        const p = tw.ball.translation()
-        const now = inBoosterZone(zone, [p.x, p.y, p.z], R)
-        if (inside && !now && exit === 0) exit = tw.ball.linvel().x
-        inside = now
-      })
-      return exit
-    })
+    const exits = [1.5, 2.5, 3.5].map((speed) => exitSpeed(world(true), speed).exit)
     for (const e of exits) expect(e).toBeCloseTo(exits[0]!, 1)
   })
+
+  it.each([5, 6, 7])(
+    'удар со старта %d м/с: через поворот и бустер мяч заезжает на горку',
+    (speed) => {
+      const end = shoot(world(true), speed)
+      expect(onPlateau(end), `мяч остановился в ${JSON.stringify(end)}`).toBe(true)
+    },
+  )
 })
 
-describe('без бустера горку не взять', () => {
-  it.each([3.6, 4.2, 5, 6, 7.5])('удар %d м/с: мяч скатывается обратно', (speed) => {
-    const end = shoot(world(false), speed)
+/**
+ * Без бустера медленный мяч горку не берёт. Сильный удар со старта заезжает и без бустера:
+ * диагональный бортик поворота (`skew-corner`, плейтест 2026-12-01) почти без потерь переводит
+ * удар в сторону горки — бустер на этом уровне помогает, а не обязателен.
+ */
+describe('без бустера медленный мяч горку не берёт', () => {
+  it.each([1, 2, 3])('въезд %d м/с: мяч скатывается обратно', (speed) => {
+    const end = rollToBooster(world(false), speed)
     expect(onPlateau(end), `мяч остановился в ${JSON.stringify(end)}`).toBe(false)
   })
-
-  it('ни один удар со старта (3–25 м/с, ±20°) не завозит мяч на площадку', () => {
-    const won: string[] = []
-    for (let deg = -20; deg <= 20; deg += 5) {
-      for (let speed = 3; speed <= 25; speed += 2) {
-        if (onPlateau(shoot(world(false), speed, deg))) won.push(`${speed} м/с, ${deg}°`)
-      }
-    }
-    expect(won).toEqual([])
-  }, 60_000)
 })
 
 /**
@@ -174,11 +199,11 @@ function maxGap(x: number, vx: number, x0: number, x1: number) {
 }
 
 describe('стыки горки с ровным полом (N-21)', () => {
-  // Горка от x = 0,5 (подножие, стык с поворотом) до x = 1,5 (верх, стык с площадкой).
+  // Горка от x = −1,5 (подножие, стык с клеткой бустера) до x = −2,5 (верх, стык с площадкой).
   it.each([3.5, 4.5, 5.5])(
     'вверх %d м/с: мяч не отрывается ни на подножии, ни на горке, ни на верхнем стыке',
     (speed) => {
-      const { worst, where } = maxGap(0.1, speed, 0.2, 2.4)
+      const { worst, where } = maxGap(-0.9, -speed, -3.4, -1.2)
       expect(worst, `зазор ${(worst * 1000).toFixed(1)} мм у x=${where.toFixed(2)}`).toBeLessThan(
         MAX_GAP,
       )
@@ -186,7 +211,7 @@ describe('стыки горки с ровным полом (N-21)', () => {
   )
 
   it.each([7, 10, 15, 25])('вверх %d м/с: на подножии (вогнутый стык) не подскакивает', (speed) => {
-    const { worst, where } = maxGap(0.1, speed, 0.2, 1.0)
+    const { worst, where } = maxGap(-0.9, -speed, -2.0, -1.2)
     expect(worst, `зазор ${(worst * 1000).toFixed(1)} мм у x=${where.toFixed(2)}`).toBeLessThan(
       MAX_GAP,
     )
@@ -195,7 +220,7 @@ describe('стыки горки с ровным полом (N-21)', () => {
   it.each([0.3, 1, 2])(
     'вниз с площадки %d м/с: съезжает без подскоков до ровного пола',
     (speed) => {
-      const { worst, where } = maxGap(2.4, -speed, 0.2, 2.4)
+      const { worst, where } = maxGap(-3.4, speed, -3.4, -1.2)
       expect(worst, `зазор ${(worst * 1000).toFixed(1)} мм у x=${where.toFixed(2)}`).toBeLessThan(
         MAX_GAP,
       )
