@@ -1,28 +1,28 @@
 import { useMemo } from 'react'
-import { saveStorage } from '../core/save'
-import { levels, useGame, useRecords } from '../stores/game'
+import { levelSets, useGame, useRecords } from '../stores/game'
 import { GameUi } from './GameUi'
 import type { CourseHole, UiRecords } from './types'
 
-/** GameUi на реальном store партии (трек B) и рекордах из сохранения. */
+/** GameUi на реальном store партии и рекордах из сохранения. */
 export function GameUiConnected() {
   const game = useGame((s) => s)
-  const hasSavedRun = useRecords((s) => s.hasSavedRun)
-  const bestRun = useRecords((s) => s.bestRun)
+  const sets = useRecords((s) => s.sets)
   const lastRun = useRecords((s) => s.lastRun)
 
   const course: readonly CourseHole[] = useMemo(
-    () => levels.map((l) => ({ id: l.id, name: l.name, par: l.par })),
-    [],
+    () =>
+      (levelSets[game.setIndex]?.levels ?? []).map((l) => ({ id: l.id, name: l.name, par: l.par })),
+    [game.setIndex],
   )
-  const records: UiRecords = useMemo(() => {
-    const run = hasSavedRun ? saveStorage.read().run : null
-    return {
-      bestRun,
-      savedRun: run ? { levelIndex: run.levelIndex } : null,
+  const records: UiRecords = useMemo(
+    () => ({
+      sets,
+      bestRun: sets[game.setIndex]?.bestRun ?? null,
       newRecord: lastRun?.isNewBest ?? false,
-    }
-  }, [hasSavedRun, bestRun, lastRun])
+      unlockedSetIndex: lastRun?.unlockedSetIndex ?? null,
+    }),
+    [sets, lastRun, game.setIndex],
+  )
 
   return <GameUi game={game} course={course} records={records} />
 }

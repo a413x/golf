@@ -117,7 +117,12 @@ function maxLift(course: Course, speed: number) {
     const u = ball.linvel()
     // Дальше — проём лунки или отскок от бортика: там вертикальное движение законно.
     const nearHole = Math.hypot(p.x - hole[0], p.z - hole[2]) < 0.25
-    if (u.z <= 0.05 || Math.abs(u.x) > 0.05 || nearHole) break
+    // Горки проверяются отдельно (booster-physics.test.ts): на них замер заканчивается.
+    const cell = [Math.round(p.x), Math.round(p.z)]
+    const onSlope = course.tiles.some(
+      (t) => t.slope && t.cell[0] === cell[0] && t.cell[1] === cell[1],
+    )
+    if (u.z <= 0.05 || Math.abs(u.x) > 0.05 || nearHole || onSlope) break
     const l = p.y - (FLOOR_TOP + R)
     if (l > lift) {
       lift = l

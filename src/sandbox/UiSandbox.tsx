@@ -22,7 +22,14 @@ function applyUrlParams() {
   const q = new URLSearchParams(location.search)
   const g = useFakeGame.getState()
   if (q.get('motion') === '0') settingsStore.getState().setReduceMotion(true)
-  if (q.has('save')) g.devSetRecords({ savedRun: q.get('save') === '0' ? null : { levelIndex: 2 } })
+  if (q.has('save'))
+    g.devSetRecords({
+      sets: g.records.sets.map((s, i) =>
+        i === 0 ? { ...s, savedLevelIndex: q.get('save') === '0' ? null : 2 } : s,
+      ),
+    })
+  if (q.get('unlocked') === '1')
+    g.devSetRecords({ sets: g.records.sets.map((s) => ({ ...s, unlocked: true })) })
   if (q.has('record')) g.devSetRecords({ newRecord: q.get('record') === '1' })
   if (q.has('best'))
     g.devSetRecords({ bestRun: q.get('best') === '' ? null : Number(q.get('best')) })
@@ -137,9 +144,13 @@ function DevPanel() {
       <label>
         <input
           type="checkbox"
-          checked={g.records.savedRun !== null}
+          checked={g.records.sets[0]?.savedLevelIndex != null}
           onChange={(e) =>
-            g.devSetRecords({ savedRun: e.target.checked ? { levelIndex: 2 } : null })
+            g.devSetRecords({
+              sets: g.records.sets.map((s, i) =>
+                i === 0 ? { ...s, savedLevelIndex: e.target.checked ? 2 : null } : s,
+              ),
+            })
           }
         />
         есть сохранение

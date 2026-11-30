@@ -6,7 +6,7 @@ import type { Vec3 } from '../core/math'
 import { DEFAULT_PHYSICS_CONFIG } from '../core/physics-config'
 import { DEBUG_ENABLED, PHYSICS_DEBUG_DEFAULT } from '../debug/flag'
 import { events } from '../events'
-import { gameStore, levels, useGame } from '../stores/game'
+import { currentLevels, gameStore, useGame } from '../stores/game'
 import { Ball } from './Ball'
 import { placeBall, useBallHandle, type BallHandle } from './ball-handle'
 import { FollowCamera } from './camera/FollowCamera'
@@ -104,7 +104,9 @@ export function Game() {
   const levelIndex = useGame((s) => s.levelIndex)
   const paused = useGame((s) => s.paused)
   const [physicsDebug, setPhysicsDebug] = useState(PHYSICS_DEBUG_DEFAULT)
-  const level = levels[levelIndex] ?? levels[0]!
+  const setIndex = useGame((s) => s.setIndex)
+  const holes = currentLevels({ setIndex })
+  const level = holes[levelIndex] ?? holes[0]!
   const course = useMemo(
     () => buildCourse(level, TILE_CATALOG, DEFAULT_PHYSICS_CONFIG.ball.radius),
     [level],

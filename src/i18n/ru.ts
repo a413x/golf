@@ -11,6 +11,11 @@ export const ru = {
     continue: 'Продолжить',
     continueHole: (hole: number) => `лунка ${hole}`,
     newRun: 'Новая партия',
+    restart: 'Заново',
+    level: (n: number) => `Уровень ${n}`,
+    holesPar: (holes: number, par: number) => `${holes} лунок · пар ${par}`,
+    locked: (prev: string) => `Откроется после уровня «${prev}»`,
+    completed: 'Пройден',
     settings: 'Настройки',
     about: 'Об игре',
     best: 'Лучший результат',
@@ -90,8 +95,10 @@ export const ru = {
     vsPar: 'Относительно пара',
     newRecord: 'Новый рекорд!',
     best: (n: number) => `Рекорд: ${n}`,
-    again: 'Новая партия',
+    again: 'Ещё раз',
     menu: 'В меню',
+    unlocked: (name: string) => `Открыт уровень «${name}»!`,
+    nextSet: (name: string) => `Уровень «${name}»`,
   },
 
   /** Термины относительно пара (F-23). */

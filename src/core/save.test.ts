@@ -6,12 +6,17 @@ import {
   levelsHash,
   parseSave,
   readSettings,
-  reconcileLevels,
+  isSetUnlocked,
+  LEGACY_SET,
+  markCompleted,
+  migrateV1,
+  reconcileSets,
   recordHoleBest,
   recordRunBest,
   withRun,
   writeSettings,
   type SaveV1,
+  type SaveV2,
   type StorageLike,
 } from './save'
 
@@ -37,12 +42,22 @@ const throwing: StorageLike = {
   },
 }
 
-const sample: SaveV1 = {
+const sample: SaveV2 = {
   ...defaultSave(),
+  runs: { easy: { levelIndex: 1, holeScores: [3] } },
+  bestByLevel: { '01-intro': 2 },
+  bestRunBySet: { easy: 9 },
+  completedSets: ['easy'],
+  setHashes: { easy: 'abc' },
+}
+
+const sampleV1: SaveV1 = {
+  version: 1,
   run: { levelIndex: 1, holeScores: [3] },
   bestByLevel: { '01-intro': 2 },
   bestRun: 9,
   levelsHash: 'abc',
+  settings: { volume: 0.5, muted: true, reduceMotion: false },
 }
 
 describe('parseSave', () => {
@@ -57,16 +72,16 @@ describe('parseSave', () => {
   it.each([
     ['битый JSON', '{"version":1,'],
     ['не объект', '42'],
-    ['неизвестная версия', JSON.stringify({ ...sample, version: 2 })],
+    ['неизвестная версия', JSON.stringify({ ...sample, version: 3 })],
     ['без версии', JSON.stringify({ ...sample, version: undefined })],
-    ['неверный тип поля', JSON.stringify({ ...sample, bestRun: 'много' })],
+    ['неверный тип поля', JSON.stringify({ ...sample, bestRunBySet: { easy: 'много' } })],
     [
       'громкость вне диапазона',
       JSON.stringify({ ...sample, settings: { ...sample.settings, volume: 5 } }),
     ],
     [
       'отрицательный индекс',
-      JSON.stringify({ ...sample, run: { levelIndex: -1, holeScores: [] } }),
+      JSON.stringify({ ...sample, runs: { easy: { levelIndex: -1, holeScores: [] } } }),
     ],
   ])('%s → значения по умолчанию', (_, raw) => {
     expect(parseSave(raw)).toEqual(defaultSave())
@@ -127,15 +142,19 @@ describe('рекорды', () => {
     })
   })
 
-  it('лучший результат партии', () => {
-    const first = recordRunBest(defaultSave(), 10)
-    expect(first).toMatchObject({ isNewBest: true, save: { bestRun: 10 } })
-    expect(recordRunBest(first.save, 11)).toMatchObject({ isNewBest: false, save: { bestRun: 10 } })
-    expect(recordRunBest(first.save, 9).save.bestRun).toBe(9)
+  it('лучший результат партии — у каждого набора свой', () => {
+    const first = recordRunBest(defaultSave(), 'easy', 10)
+    expect(first).toMatchObject({ isNewBest: true, save: { bestRunBySet: { easy: 10 } } })
+    expect(recordRunBest(first.save, 'easy', 11)).toMatchObject({
+      isNewBest: false,
+      save: { bestRunBySet: { easy: 10 } },
+    })
+    expect(recordRunBest(first.save, 'easy', 9).save.bestRunBySet['easy']).toBe(9)
+    expect(recordRunBest(first.save, 'hard', 20).save.bestRunBySet).toEqual({ easy: 10, hard: 20 })
   })
 })
 
-describe('набор уровней', () => {
+describe('наборы лунок', () => {
   it('хеш зависит от состава и порядка', () => {
     expect(levelsHash(['a', 'b'])).toBe(levelsHash(['a', 'b']))
     expect(levelsHash(['a', 'b'])).not.toBe(levelsHash(['b', 'a']))
@@ -143,27 +162,71 @@ describe('набор уровней', () => {
     expect(levelsHash(['ab'])).not.toBe(levelsHash(['a', 'b']))
   })
 
-  it('смена набора сбрасывает партию и лучший результат, но не рекорды лунок', () => {
-    const next = reconcileLevels(sample, 'другой')
-    expect(next).toMatchObject({
-      run: null,
-      bestRun: null,
-      levelsHash: 'другой',
-      bestByLevel: sample.bestByLevel,
+  it('смена лунок набора сбрасывает его партию и лучший результат, но не рекорды лунок и пройденность', () => {
+    const next = reconcileSets(sample, [{ id: 'easy', hash: 'другой' }])
+    expect(next.runs).toEqual({})
+    expect(next.bestRunBySet).toEqual({})
+    expect(next.setHashes).toEqual({ easy: 'другой' })
+    expect(next.bestByLevel).toEqual(sample.bestByLevel)
+    expect(next.completedSets).toEqual(['easy'])
+  })
+
+  it('те же наборы ничего не меняют', () => {
+    expect(reconcileSets(sample, [{ id: 'easy', hash: 'abc' }])).toBe(sample)
+  })
+
+  it('открыт первый набор и наборы после пройденных', () => {
+    const ids = ['easy', 'hard', 'pro']
+    const save = markCompleted(defaultSave(), 'easy')
+    expect([0, 1, 2].map((i) => isSetUnlocked(save, ids, i))).toEqual([true, true, false])
+    expect([0, 1, 2].map((i) => isSetUnlocked(defaultSave(), ids, i))).toEqual([true, false, false])
+  })
+})
+
+describe('перенос первой версии', () => {
+  it('parseSave читает первую версию и переносит её во вторую', () => {
+    const v2 = parseSave(JSON.stringify(sampleV1))
+    expect(v2).toEqual(migrateV1(sampleV1))
+    expect(v2).toMatchObject({
+      version: 2,
+      runs: { [LEGACY_SET]: sampleV1.run },
+      bestRunBySet: { [LEGACY_SET]: 9 },
+      completedSets: [LEGACY_SET],
+      setHashes: { [LEGACY_SET]: 'abc' },
+      bestByLevel: sampleV1.bestByLevel,
+      settings: sampleV1.settings,
     })
   })
 
-  it('тот же набор ничего не меняет', () => {
-    expect(reconcileLevels(sample, 'abc')).toBe(sample)
+  it('reconcileSets отдаёт данные первой версии набору с тем же хешем', () => {
+    const next = reconcileSets(migrateV1(sampleV1), [
+      { id: 'easy', hash: 'abc' },
+      { id: 'hard', hash: 'zzz' },
+    ])
+    expect(next).toMatchObject({
+      runs: { easy: sampleV1.run },
+      bestRunBySet: { easy: 9 },
+      completedSets: ['easy'],
+      setHashes: { easy: 'abc', hard: 'zzz' },
+    })
+    expect(Object.keys(next.runs)).not.toContain(LEGACY_SET)
+  })
+
+  it('если набора с тем же хешем нет, партия и рекорд первой версии отбрасываются', () => {
+    const next = reconcileSets(migrateV1(sampleV1), [{ id: 'easy', hash: 'другой' }])
+    expect(next.runs).toEqual({})
+    expect(next.bestRunBySet).toEqual({})
+    expect(next.completedSets).toEqual([])
+    expect(next.bestByLevel).toEqual(sampleV1.bestByLevel)
   })
 })
 
 describe('настройки', () => {
   it('читаются и пишутся, не трогая партию', () => {
     const save = createSaveStorage(() => memoryStorage())
-    save.write(withRun(defaultSave(), { levelIndex: 2, holeScores: [2, 3] }))
+    save.write(withRun(defaultSave(), 'easy', { levelIndex: 2, holeScores: [2, 3] }))
     writeSettings(save, { volume: 0.3, muted: true, reduceMotion: true })
     expect(readSettings(save)).toEqual({ volume: 0.3, muted: true, reduceMotion: true })
-    expect(save.read().run).toEqual({ levelIndex: 2, holeScores: [2, 3] })
+    expect(save.read().runs['easy']).toEqual({ levelIndex: 2, holeScores: [2, 3] })
   })
 })

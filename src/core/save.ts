@@ -1,7 +1,7 @@
 /**
  * Сохранение в localStorage: docs/architecture.md §11, F-60 – F-62.
  *
- * Чистые функции меняют объект SaveV1, а createSaveStorage читает и пишет его в хранилище.
+ * Чистые функции меняют объект SaveV2, а createSaveStorage читает и пишет его в хранилище.
  * Хранилище передаётся параметром: тесты не трогают глобальный localStorage.
  * Любая ошибка хранилища (нет доступа, квота, приватный режим) не роняет игру: данные
  * остаются в памяти до конца сессии.
@@ -22,38 +22,79 @@ export const RunSchema = z.object({
   holeScores: z.array(z.number().int().positive()),
 })
 
+/** Первая версия: один набор лунок. Читается только для переноса в SaveV2. */
 export const SaveV1Schema = z.object({
   version: z.literal(1),
-  /** Незаконченная партия. */
   run: RunSchema.nullable(),
-  /** id уровня → лучший счёт. */
   bestByLevel: z.record(z.string(), z.number().int().positive()),
-  /** Лучшая сумма партии. */
   bestRun: z.number().int().positive().nullable(),
-  /** Хеш списка id уровней, на котором получены run и bestRun. */
   levelsHash: z.string().nullable(),
+  settings: SettingsSchema,
+})
+
+/**
+ * Вторая версия: несколько наборов лунок («уровней»). Партия и лучший результат — у каждого набора
+ * свои; пройденные наборы открывают следующие.
+ */
+export const SaveV2Schema = z.object({
+  version: z.literal(2),
+  /** id набора → незаконченная партия. */
+  runs: z.record(z.string(), RunSchema),
+  /** id лунки → лучший счёт. id лунок уникальны во всей игре. */
+  bestByLevel: z.record(z.string(), z.number().int().positive()),
+  /** id набора → лучшая сумма партии. */
+  bestRunBySet: z.record(z.string(), z.number().int().positive()),
+  /** id наборов, сыгранных до конца хотя бы раз: открывают следующий набор. */
+  completedSets: z.array(z.string()),
+  /** id набора → хеш списка id его лунок, на котором получены runs и bestRunBySet. */
+  setHashes: z.record(z.string(), z.string()),
   settings: SettingsSchema,
 })
 
 export type Settings = z.infer<typeof SettingsSchema>
 export type SavedRun = z.infer<typeof RunSchema>
 export type SaveV1 = z.infer<typeof SaveV1Schema>
+export type SaveV2 = z.infer<typeof SaveV2Schema>
 
 export const DEFAULT_SETTINGS: Settings = { volume: 0.8, muted: false, reduceMotion: false }
 
-export function defaultSave(): SaveV1 {
+/**
+ * Данные первой версии до привязки к набору лежат под этим ключом; reconcileSets переносит их
+ * в набор с тем же хешем лунок (это первый набор: лунки первой версии в него и переехали).
+ */
+export const LEGACY_SET = '__v1__'
+
+export function defaultSave(): SaveV2 {
   return {
-    version: 1,
-    run: null,
+    version: 2,
+    runs: {},
     bestByLevel: {},
-    bestRun: null,
-    levelsHash: null,
+    bestRunBySet: {},
+    completedSets: [],
+    setHashes: {},
     settings: { ...DEFAULT_SETTINGS },
   }
 }
 
+/** Перенос первой версии: партия и рекорд — под LEGACY_SET до сверки с наборами. */
+export function migrateV1(v1: SaveV1): SaveV2 {
+  const save = defaultSave()
+  save.bestByLevel = { ...v1.bestByLevel }
+  save.settings = { ...v1.settings }
+  if (v1.levelsHash !== null) {
+    save.setHashes[LEGACY_SET] = v1.levelsHash
+    if (v1.run) save.runs[LEGACY_SET] = v1.run
+    if (v1.bestRun !== null) {
+      save.bestRunBySet[LEGACY_SET] = v1.bestRun
+      // Лучший результат партии есть только у сыгранной до конца партии.
+      save.completedSets.push(LEGACY_SET)
+    }
+  }
+  return save
+}
+
 /** Разбор сырой строки. Битый JSON, чужая схема или неизвестная версия → значения по умолчанию. */
-export function parseSave(raw: string | null): SaveV1 {
+export function parseSave(raw: string | null): SaveV2 {
   if (raw === null) return defaultSave()
   let data: unknown
   try {
@@ -61,8 +102,10 @@ export function parseSave(raw: string | null): SaveV1 {
   } catch {
     return defaultSave()
   }
-  const result = SaveV1Schema.safeParse(data)
-  return result.success ? result.data : defaultSave()
+  const v2 = SaveV2Schema.safeParse(data)
+  if (v2.success) return v2.data
+  const v1 = SaveV1Schema.safeParse(data)
+  return v1.success ? migrateV1(v1.data) : defaultSave()
 }
 
 /** Хеш упорядоченного списка id уровней (FNV-1a, 32 бита). */
@@ -75,29 +118,81 @@ export function levelsHash(ids: readonly string[]): string {
   return (h >>> 0).toString(16).padStart(8, '0')
 }
 
+const omit = <T>(rec: Record<string, T>, key: string): Record<string, T> => {
+  const { [key]: _, ...rest } = rec
+  return rest
+}
+
 /**
- * Привязать сохранение к текущему набору уровней. Если набор изменился, незаконченная партия
- * и лучший результат партии теряют смысл и сбрасываются. Рекорды лунок привязаны к id и остаются.
+ * Привязать сохранение к текущим наборам лунок. Данные первой версии переезжают в набор с тем же
+ * хешем. Если лунки набора изменились, его незаконченная партия и лучший результат теряют смысл
+ * и сбрасываются; рекорды лунок (по id) и пройденность набора остаются.
  */
-export function reconcileLevels(save: SaveV1, hash: string): SaveV1 {
-  if (save.levelsHash === hash) return save
-  return { ...save, run: null, bestRun: null, levelsHash: hash }
+export function reconcileSets(save: SaveV2, sets: readonly { id: string; hash: string }[]): SaveV2 {
+  let next = save
+  const legacyHash = save.setHashes[LEGACY_SET]
+  if (legacyHash !== undefined) {
+    const target = sets.find((s) => s.hash === legacyHash)
+    const run = save.runs[LEGACY_SET]
+    const best = save.bestRunBySet[LEGACY_SET]
+    next = {
+      ...next,
+      runs: omit(next.runs, LEGACY_SET),
+      bestRunBySet: omit(next.bestRunBySet, LEGACY_SET),
+      setHashes: omit(next.setHashes, LEGACY_SET),
+      completedSets: next.completedSets.filter((id) => id !== LEGACY_SET),
+    }
+    if (target) {
+      next = {
+        ...next,
+        runs: run ? { ...next.runs, [target.id]: run } : next.runs,
+        bestRunBySet:
+          best !== undefined ? { ...next.bestRunBySet, [target.id]: best } : next.bestRunBySet,
+        setHashes: { ...next.setHashes, [target.id]: target.hash },
+        completedSets: save.completedSets.includes(LEGACY_SET)
+          ? [...new Set([...next.completedSets, target.id])]
+          : next.completedSets,
+      }
+    }
+  }
+  for (const set of sets) {
+    if (next.setHashes[set.id] === set.hash) continue
+    next = {
+      ...next,
+      runs: omit(next.runs, set.id),
+      bestRunBySet: omit(next.bestRunBySet, set.id),
+      setHashes: { ...next.setHashes, [set.id]: set.hash },
+    }
+  }
+  return next
 }
 
-export function withRun(save: SaveV1, run: SavedRun | null): SaveV1 {
-  return { ...save, run }
+export function withRun(save: SaveV2, setId: string, run: SavedRun | null): SaveV2 {
+  return { ...save, runs: run ? { ...save.runs, [setId]: run } : omit(save.runs, setId) }
 }
 
-export function withSettings(save: SaveV1, settings: Settings): SaveV1 {
+export function withSettings(save: SaveV2, settings: Settings): SaveV2 {
   return { ...save, settings: { ...settings } }
 }
 
+export function markCompleted(save: SaveV2, setId: string): SaveV2 {
+  if (save.completedSets.includes(setId)) return save
+  return { ...save, completedSets: [...save.completedSets, setId] }
+}
+
+/** Набор с индексом index открыт: первый всегда, остальные — когда пройден предыдущий. */
+export function isSetUnlocked(save: SaveV2, setIds: readonly string[], index: number): boolean {
+  if (index === 0) return true
+  const prev = setIds[index - 1]
+  return prev !== undefined && save.completedSets.includes(prev)
+}
+
 export interface BestUpdate {
-  save: SaveV1
+  save: SaveV2
   isNewBest: boolean
 }
 
-export function recordHoleBest(save: SaveV1, levelId: string, score: number): BestUpdate {
+export function recordHoleBest(save: SaveV2, levelId: string, score: number): BestUpdate {
   const prev = save.bestByLevel[levelId]
   if (prev !== undefined && prev <= score) return { save, isNewBest: false }
   return {
@@ -106,17 +201,21 @@ export function recordHoleBest(save: SaveV1, levelId: string, score: number): Be
   }
 }
 
-export function recordRunBest(save: SaveV1, total: number): BestUpdate {
-  if (save.bestRun !== null && save.bestRun <= total) return { save, isNewBest: false }
-  return { save: { ...save, bestRun: total }, isNewBest: true }
+export function recordRunBest(save: SaveV2, setId: string, total: number): BestUpdate {
+  const prev = save.bestRunBySet[setId]
+  if (prev !== undefined && prev <= total) return { save, isNewBest: false }
+  return {
+    save: { ...save, bestRunBySet: { ...save.bestRunBySet, [setId]: total } },
+    isNewBest: true,
+  }
 }
 
 /** Минимум от Storage, который нужен сохранению. */
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 
 export interface SaveStorage {
-  read(): SaveV1
-  write(save: SaveV1): void
+  read(): SaveV2
+  write(save: SaveV2): void
 }
 
 function browserStorage(): StorageLike | null {
@@ -131,7 +230,7 @@ function browserStorage(): StorageLike | null {
 export function createSaveStorage(
   getStorage: () => StorageLike | null | undefined = browserStorage,
 ): SaveStorage {
-  let memory: SaveV1 | null = null
+  let memory: SaveV2 | null = null
   const storage = (): StorageLike | null => {
     try {
       return getStorage() ?? null

@@ -3,6 +3,7 @@ import type { Level } from '../core/level-schema'
 import type { Vec3 } from '../core/math'
 import { SAVE_KEY, createSaveStorage, levelsHash, type StorageLike } from '../core/save'
 import { createEmitter, type GameEvents } from '../events'
+import type { LevelSet } from '../core/levels'
 import { createGameStores } from './game'
 
 function level(id: string, par: number, strokeLimit?: number): Level {
@@ -35,18 +36,27 @@ function memoryStorage(
   }
 }
 
+function sets(levels: Level[] = LEVELS): LevelSet[] {
+  return [
+    { version: 1, id: 's1', name: 'Первый', levels },
+    { version: 1, id: 's2', name: 'Второй', levels: [level('x', 2)] },
+  ]
+}
+
 function setup(opts: { levels?: Level[]; ls?: ReturnType<typeof memoryStorage> } = {}) {
   const ls = opts.ls ?? memoryStorage()
   const emitter = createEmitter<GameEvents>()
   const holed = vi.fn()
   emitter.on('holed', holed)
   const stores = createGameStores({
-    levels: opts.levels ?? LEVELS,
+    levelSets: sets(opts.levels),
     storage: createSaveStorage(() => ls),
     emitter,
   })
   const g = () => stores.game.getState()
   const r = () => stores.records.getState()
+  /** Запись первого набора в рекордах. */
+  const s1 = () => r().sets[0]!
   const saved = () => JSON.parse(ls.data[SAVE_KEY] ?? 'null')
   /** Удар, после которого мяч остановился в REST. */
   const shot = () => {
@@ -58,14 +68,14 @@ function setup(opts: { levels?: Level[]; ls?: ReturnType<typeof memoryStorage> }
     g().holed()
     g().holeAnimationDone()
   }
-  return { ...stores, ls, g, r, saved, holed, shot, sink }
+  return { ...stores, ls, g, r, s1, saved, holed, shot, sink }
 }
 
 describe('game store: переходы', () => {
   it('полная лунка: меню → загрузка → удары → лунка → итог лунки', () => {
     const { g, shot, holed } = setup()
     expect(g().phase).toBe('menu')
-    g().startRun()
+    g().startRun(0)
     expect(g().phase).toBe('loading')
     g().levelLoaded(START)
     expect(g()).toMatchObject({ phase: 'aiming', strokes: 0, lastRestPosition: START })
@@ -83,7 +93,7 @@ describe('game store: переходы', () => {
 
   it('отмена прицела не засчитывает удар', () => {
     const { g } = setup()
-    g().startRun()
+    g().startRun(0)
     g().levelLoaded(START)
     g().beginAim()
     g().cancelAim()
@@ -96,18 +106,18 @@ describe('game store: переходы', () => {
     g().levelLoaded(START)
     g().holed()
     expect(g()).toMatchObject({ phase: 'menu', strokes: 0 })
-    g().startRun()
+    g().startRun(0)
     g().levelLoaded(START)
     shot()
     g().beginAim()
     g().shoot([1, 0, 0])
-    g().startRun()
+    g().startRun(0)
     expect(g()).toMatchObject({ phase: 'rolling', strokes: 1 })
   })
 
   it('переход на следующую лунку и в итог партии', () => {
     const { g, r, sink } = setup()
-    g().startRun()
+    g().startRun(0)
     g().levelLoaded(START)
     sink()
     g().nextHole()
@@ -120,14 +130,14 @@ describe('game store: переходы', () => {
     expect(r().lastHole).toMatchObject({ levelId: 'c', strokes: 1, par: 4, term: 'holeInOne' })
     g().nextHole()
     expect(g()).toMatchObject({ phase: 'final', holeScores: [1, 1, 1] })
-    expect(r().lastRun).toEqual({ total: 3, par: 9, isNewBest: true })
-    g().startRun()
+    expect(r().lastRun).toEqual({ total: 3, par: 9, isNewBest: true, unlockedSetIndex: 1 })
+    g().startRun(0)
     expect(g()).toMatchObject({ phase: 'loading', levelIndex: 0, holeScores: [] })
   })
 
   it('«заново» сбрасывает удары и перезагружает ту же лунку', () => {
     const { g, shot } = setup()
-    g().startRun()
+    g().startRun(0)
     g().levelLoaded(START)
     shot()
     g().ballStopped(REST)
@@ -139,7 +149,7 @@ describe('game store: переходы', () => {
 describe('game store: лимит ударов и аут', () => {
   it('исчерпанный лимит завершает лунку, когда мяч остановился', () => {
     const { g, r, shot, holed } = setup()
-    g().startRun()
+    g().startRun(0)
     g().levelLoaded(START)
     for (let i = 0; i < 6; i++) {
       shot()
@@ -155,7 +165,7 @@ describe('game store: лимит ударов и аут', () => {
 
   it('лимит из уровня', () => {
     const { g, sink, shot } = setup()
-    g().startRun()
+    g().startRun(0)
     g().levelLoaded(START)
     sink()
     g().nextHole()
@@ -169,7 +179,7 @@ describe('game store: лимит ударов и аут', () => {
 
   it('аут: штраф и возврат на позицию до удара', () => {
     const { g, shot } = setup()
-    g().startRun()
+    g().startRun(0)
     g().levelLoaded(START)
     shot()
     g().ballStopped(REST)
@@ -182,7 +192,7 @@ describe('game store: лимит ударов и аут', () => {
 
   it('штраф за аут на последнем ударе завершает лунку со счётом лимита', () => {
     const { g, shot } = setup()
-    g().startRun()
+    g().startRun(0)
     g().levelLoaded(START)
     for (let i = 0; i < 6; i++) {
       shot()
@@ -197,7 +207,7 @@ describe('game store: лимит ударов и аут', () => {
 
   it('штраф, исчерпавший лимит, завершает лунку после возврата', () => {
     const { g, shot } = setup()
-    g().startRun()
+    g().startRun(0)
     g().levelLoaded(START)
     for (let i = 0; i < 5; i++) {
       shot()
@@ -215,7 +225,7 @@ describe('game store: пауза', () => {
     const { g } = setup()
     g().setPaused(true)
     expect(g().paused).toBe(false)
-    g().startRun()
+    g().startRun(0)
     g().levelLoaded(START)
     g().setPaused(true)
     expect(g()).toMatchObject({ phase: 'aiming', paused: true })
@@ -227,7 +237,7 @@ describe('game store: пауза', () => {
 
   it('на паузе нельзя ударить, но можно «заново» и «в меню»', () => {
     const { g } = setup()
-    g().startRun()
+    g().startRun(0)
     g().levelLoaded(START)
     g().setPaused(true)
     g().beginAim()
@@ -242,7 +252,7 @@ describe('game store: пауза', () => {
 
   it('события сцены на паузе не теряются', () => {
     const { g, shot } = setup()
-    g().startRun()
+    g().startRun(0)
     g().levelLoaded(START)
     shot()
     g().setPaused(true)
@@ -255,13 +265,14 @@ describe('game store: сохранение', () => {
   it('прогресс сохраняется после каждой лунки и восстанавливается', () => {
     const ls = memoryStorage()
     const first = setup({ ls })
-    first.g().startRun()
+    first.g().startRun(0)
     first.g().levelLoaded(START)
     first.shot()
     first.g().ballStopped(REST)
     first.sink()
     expect(first.saved()).toMatchObject({
-      run: { levelIndex: 1, holeScores: [2] },
+      version: 2,
+      runs: { s1: { levelIndex: 1, holeScores: [2] } },
       bestByLevel: { a: 2 },
     })
     first.g().nextHole()
@@ -270,10 +281,11 @@ describe('game store: сохранение', () => {
     first.g().toMenu()
 
     const second = setup({ ls })
-    expect(second.r().hasSavedRun).toBe(true)
-    second.g().continueRun()
+    expect(second.s1().savedLevelIndex).toBe(1)
+    second.g().continueRun(0)
     expect(second.g()).toMatchObject({
       phase: 'loading',
+      setIndex: 0,
       levelIndex: 1,
       holeScores: [2],
       strokes: 0,
@@ -281,95 +293,169 @@ describe('game store: сохранение', () => {
   })
 
   it('без сохранённой партии «продолжить» игнорируется', () => {
-    const { g, r } = setup()
-    expect(r().hasSavedRun).toBe(false)
-    g().continueRun()
+    const { g, s1 } = setup()
+    expect(s1().savedLevelIndex).toBeNull()
+    g().continueRun(0)
     expect(g().phase).toBe('menu')
   })
 
-  it('конец партии убирает её из сохранения и пишет рекорд партии', () => {
+  it('конец партии убирает её из сохранения и пишет рекорд партии набора', () => {
     const ls = memoryStorage()
-    const { g, saved, sink, r } = setup({ ls, levels: [level('a', 2)] })
-    g().startRun()
+    const { g, saved, sink, s1 } = setup({ ls, levels: [level('a', 2)] })
+    g().startRun(0)
     g().levelLoaded(START)
     sink()
-    expect(saved()).toMatchObject({ run: null, bestRun: 1 })
-    expect(r()).toMatchObject({ hasSavedRun: false, bestRun: 1 })
+    expect(saved()).toMatchObject({ runs: {}, bestRunBySet: { s1: 1 } })
+    expect(s1()).toMatchObject({ savedLevelIndex: null, bestRun: 1, completed: true })
 
     const again = setup({ ls, levels: [level('a', 2)] })
-    again.g().startRun()
+    again.g().startRun(0)
     again.g().levelLoaded(START)
     again.shot()
     again.g().ballStopped(REST)
     again.sink()
-    expect(again.r().lastRun).toEqual({ total: 2, par: 2, isNewBest: false })
+    expect(again.r().lastRun).toEqual({
+      total: 2,
+      par: 2,
+      isNewBest: false,
+      unlockedSetIndex: null,
+    })
     expect(again.r().lastHole).toMatchObject({ isNewBest: false, term: 'par' })
-    expect(again.saved().bestRun).toBe(1)
+    expect(again.saved().bestRunBySet.s1).toBe(1)
   })
 
-  it('новая партия затирает незаконченную', () => {
+  it('новая партия затирает незаконченную того же набора', () => {
     const ls = memoryStorage()
     const first = setup({ ls })
-    first.g().startRun()
+    first.g().startRun(0)
     first.g().levelLoaded(START)
     first.sink()
     first.g().toMenu()
-    first.g().startRun()
-    expect(first.saved().run).toEqual({ levelIndex: 0, holeScores: [] })
+    first.g().startRun(0)
+    expect(first.saved().runs.s1).toEqual({ levelIndex: 0, holeScores: [] })
   })
 
-  it('смена набора уровней сбрасывает партию и рекорд партии', () => {
+  it('смена лунок набора сбрасывает его партию и рекорд партии, но не рекорды лунок', () => {
     const ls = memoryStorage()
     const first = setup({ ls })
-    first.g().startRun()
+    first.g().startRun(0)
     first.g().levelLoaded(START)
     first.sink()
 
     const other = setup({ ls, levels: [level('a', 2), level('z', 3)] })
-    expect(other.r()).toMatchObject({ hasSavedRun: false, bestRun: null, bestByLevel: { a: 1 } })
-    expect(other.saved().levelsHash).toBe(levelsHash(['a', 'z']))
+    expect(other.s1()).toMatchObject({ savedLevelIndex: null, bestRun: null })
+    expect(other.r().bestByLevel).toEqual({ a: 1 })
+    expect(other.saved().setHashes.s1).toBe(levelsHash(['a', 'z']))
   })
 
   it('порча данных в хранилище: игра стартует с чистого листа', () => {
     const ls = memoryStorage({ [SAVE_KEY]: '{"version":7}' })
-    const { g, r } = setup({ ls })
-    expect(r()).toMatchObject({ hasSavedRun: false, bestRun: null, bestByLevel: {} })
-    g().startRun()
+    const { g, s1, r } = setup({ ls })
+    expect(s1()).toMatchObject({ savedLevelIndex: null, bestRun: null })
+    expect(r().bestByLevel).toEqual({})
+    g().startRun(0)
     expect(g().phase).toBe('loading')
   })
 
-  it('партия за пределами набора уровней не продолжается', () => {
+  it('партия за пределами набора не продолжается', () => {
     const ls = memoryStorage({
       [SAVE_KEY]: JSON.stringify({
-        version: 1,
-        run: { levelIndex: 5, holeScores: [1, 1, 1, 1, 1] },
+        version: 2,
+        runs: { s1: { levelIndex: 5, holeScores: [1, 1, 1, 1, 1] } },
         bestByLevel: {},
-        bestRun: null,
-        levelsHash: levelsHash(LEVELS.map((l) => l.id)),
+        bestRunBySet: {},
+        completedSets: [],
+        setHashes: { s1: levelsHash(LEVELS.map((l) => l.id)) },
         settings: { volume: 1, muted: false, reduceMotion: false },
       }),
     })
-    const { g, r } = setup({ ls })
-    expect(r().hasSavedRun).toBe(false)
-    g().continueRun()
+    const { g, s1 } = setup({ ls })
+    expect(s1().savedLevelIndex).toBeNull()
+    g().continueRun(0)
     expect(g().phase).toBe('menu')
   })
 
   it('без localStorage игра работает в памяти', () => {
     const emitter = createEmitter<GameEvents>()
     const { game, records } = createGameStores({
-      levels: LEVELS,
+      levelSets: sets(),
       storage: createSaveStorage(() => {
         throw new Error('SecurityError')
       }),
       emitter,
     })
     const g = () => game.getState()
-    g().startRun()
+    g().startRun(0)
     g().levelLoaded(START)
     g().beginAim()
     g().shoot([1, 0, 0])
     g().holed()
-    expect(records.getState()).toMatchObject({ hasSavedRun: true, bestByLevel: { a: 1 } })
+    expect(records.getState().sets[0]!.savedLevelIndex).toBe(1)
+    expect(records.getState().bestByLevel).toEqual({ a: 1 })
+  })
+})
+
+describe('game store: наборы лунок открываются по очереди', () => {
+  it('первый набор открыт, второй закрыт: начать его нельзя', () => {
+    const { g, r } = setup()
+    expect(r().sets.map((s) => s.unlocked)).toEqual([true, false])
+    g().startRun(1)
+    expect(g().phase).toBe('menu')
+  })
+
+  it('прохождение первого набора открывает второй (один раз)', () => {
+    const ls = memoryStorage()
+    const { g, r, sink, saved } = setup({ ls, levels: [level('a', 2)] })
+    g().startRun(0)
+    g().levelLoaded(START)
+    sink()
+    g().nextHole()
+    expect(g().phase).toBe('final')
+    expect(r().lastRun?.unlockedSetIndex).toBe(1)
+    expect(r().sets[1]!.unlocked).toBe(true)
+    expect(saved().completedSets).toEqual(['s1'])
+
+    g().startRun(1)
+    expect(g()).toMatchObject({ phase: 'loading', setIndex: 1, levelIndex: 0 })
+
+    // Повторное прохождение первого набора уже ничего не открывает.
+    const again = setup({ ls, levels: [level('a', 2)] })
+    again.g().startRun(0)
+    again.g().levelLoaded(START)
+    again.sink()
+    expect(again.r().lastRun?.unlockedSetIndex).toBeNull()
+  })
+
+  it('лимит ударов тоже засчитывает прохождение', () => {
+    const { g, r, shot } = setup({ levels: [level('a', 1, 1)] })
+    g().startRun(0)
+    g().levelLoaded(START)
+    shot()
+    g().ballStopped(REST)
+    expect(g().phase).toBe('holeResult')
+    expect(r().sets[1]!.unlocked).toBe(true)
+  })
+
+  it('сохранение первой версии переносится: партия и рекорд — в первый набор, он пройден', () => {
+    const ls = memoryStorage({
+      [SAVE_KEY]: JSON.stringify({
+        version: 1,
+        run: { levelIndex: 1, holeScores: [3] },
+        bestByLevel: { a: 2 },
+        bestRun: 9,
+        levelsHash: levelsHash(LEVELS.map((l) => l.id)),
+        settings: { volume: 0.5, muted: false, reduceMotion: true },
+      }),
+    })
+    const { r, saved } = setup({ ls })
+    expect(r().sets[0]).toMatchObject({ savedLevelIndex: 1, bestRun: 9, completed: true })
+    expect(r().sets[1]!.unlocked).toBe(true)
+    expect(saved()).toMatchObject({
+      version: 2,
+      runs: { s1: { levelIndex: 1, holeScores: [3] } },
+      bestRunBySet: { s1: 9 },
+      completedSets: ['s1'],
+      settings: { volume: 0.5, reduceMotion: true },
+    })
   })
 })

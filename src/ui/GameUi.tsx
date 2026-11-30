@@ -62,17 +62,16 @@ export function GameUi({ game, course, records }: GameUiProps) {
 
   const hole = course[levelIndex]
   const holeNo = levelIndex + 1
-  const coursePar = course.reduce((a, h) => a + h.par, 0)
   const rootClass = `ui-root${reduceMotion ? ' ui-reduce-motion' : ''}`
 
   if (phase === 'menu') {
     return (
       <div className={rootClass}>
         <MainMenu
-          savedLevelIndex={records.savedRun?.levelIndex ?? null}
-          bestRun={records.bestRun}
-          coursePar={coursePar}
-          onPlay={records.savedRun ? game.continueRun : game.startRun}
+          sets={records.sets}
+          onPlay={(i) =>
+            records.sets[i]?.savedLevelIndex !== null ? game.continueRun(i) : game.startRun(i)
+          }
           onNewRun={game.startRun}
         />
       </div>
@@ -80,6 +79,9 @@ export function GameUi({ game, course, records }: GameUiProps) {
   }
 
   if (phase === 'final') {
+    const next = records.sets[game.setIndex + 1]
+    const unlocked =
+      records.unlockedSetIndex !== null ? records.sets[records.unlockedSetIndex] : undefined
     return (
       <div className={rootClass}>
         <FinalCard
@@ -87,7 +89,10 @@ export function GameUi({ game, course, records }: GameUiProps) {
           holeScores={game.holeScores}
           newRecord={records.newRecord}
           bestRun={records.bestRun}
-          onNewRun={game.startRun}
+          unlockedName={unlocked?.name ?? null}
+          nextSetName={next?.unlocked ? next.name : null}
+          onNextSet={() => game.startRun(game.setIndex + 1)}
+          onNewRun={() => game.startRun(game.setIndex)}
           onMenu={game.toMenu}
         />
       </div>

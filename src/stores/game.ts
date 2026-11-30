@@ -1,5 +1,6 @@
 /**
- * Партия: фаза, уровень, удары. docs/architecture.md §4, §5, §11.
+ * Партия: фаза, набор лунок, лунка, удары. docs/architecture.md §4, §5, §11.
+ * Набор лунок («уровень» в интерфейсе) открыт, если пройден предыдущий; партия идёт внутри набора.
  *
  * Store реализует контракт GameState поверх core/phases.ts (что разрешено), core/scoring.ts
  * (как считать) и core/save.ts (что сохранять). Запрещённые в текущей фазе экшены игнорируются.
@@ -8,7 +9,7 @@
 import { useStore } from 'zustand'
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import type { Level } from '../core/level-schema'
-import { loadLevels } from '../core/levels'
+import { loadLevelSets, type LevelSet } from '../core/levels'
 import type { Vec3 } from '../core/math'
 import {
   canPause,
@@ -18,15 +19,17 @@ import {
   type TransitionContext,
 } from '../core/phases'
 import {
+  isSetUnlocked,
   levelsHash,
-  reconcileLevels,
+  markCompleted,
+  reconcileSets,
   recordHoleBest,
   recordRunBest,
   saveStorage,
   withRun,
   type SavedRun,
   type SaveStorage,
-  type SaveV1,
+  type SaveV2,
 } from '../core/save'
 import {
   holeScore,
@@ -55,13 +58,27 @@ export interface RunResult {
   total: number
   par: number
   isNewBest: boolean
+  /** Индекс набора, который эта партия открыла (впервые пройден предыдущий), или null. */
+  unlockedSetIndex: number | null
+}
+
+/** Набор лунок для меню. */
+export interface SetRecord {
+  id: string
+  name: string
+  description: string | undefined
+  holes: number
+  par: number
+  unlocked: boolean
+  completed: boolean
+  bestRun: number | null
+  /** Незаконченная партия: номер лунки (с 0), с которой продолжить, или null. */
+  savedLevelIndex: number | null
 }
 
 export interface RecordsState {
-  /** Есть незаконченная партия: в меню показываем «Продолжить». */
-  hasSavedRun: boolean
+  sets: readonly SetRecord[]
   bestByLevel: Readonly<Record<string, number>>
-  bestRun: number | null
   /** Результат последней завершённой лунки, для экрана holeResult. */
   lastHole: HoleResult | null
   /** Итог последней завершённой партии, для экрана final. */
@@ -69,42 +86,52 @@ export interface RecordsState {
 }
 
 export interface GameDeps {
-  levels: readonly Level[]
+  levelSets: readonly LevelSet[]
   storage: SaveStorage
   emitter: Emitter<GameEvents>
 }
 
 export interface GameStores {
-  levels: readonly Level[]
+  levelSets: readonly LevelSet[]
   game: StoreApi<GameState>
   records: StoreApi<RecordsState>
 }
 
 const ORIGIN: Vec3 = [0, 0, 0]
 
-/** Сохранённая партия, которую можно продолжить на текущем наборе уровней. */
-function resumableRun(save: SaveV1, levelCount: number): SavedRun | null {
-  const run = save.run
+/** Сохранённая партия набора, которую можно продолжить. */
+function resumableRun(save: SaveV2, setId: string, levelCount: number): SavedRun | null {
+  const run = save.runs[setId]
   if (!run) return null
   if (run.levelIndex >= levelCount || run.holeScores.length !== run.levelIndex) return null
   return run
 }
 
-export function createGameStores({ levels, storage, emitter }: GameDeps): GameStores {
-  const hash = levelsHash(levels.map((l) => l.id))
+export function createGameStores({ levelSets, storage, emitter }: GameDeps): GameStores {
+  const setIds = levelSets.map((s) => s.id)
   let save = storage.read()
-  const reconciled = reconcileLevels(save, hash)
+  const reconciled = reconcileSets(
+    save,
+    levelSets.map((s) => ({ id: s.id, hash: levelsHash(s.levels.map((l) => l.id)) })),
+  )
   if (reconciled !== save) {
     save = reconciled
     storage.write(save)
   }
 
-  const recordsFrom = (
-    s: SaveV1,
-  ): Pick<RecordsState, 'hasSavedRun' | 'bestByLevel' | 'bestRun'> => ({
-    hasSavedRun: resumableRun(s, levels.length) !== null,
+  const recordsFrom = (s: SaveV2): Pick<RecordsState, 'sets' | 'bestByLevel'> => ({
+    sets: levelSets.map((set, i) => ({
+      id: set.id,
+      name: set.name,
+      description: set.description,
+      holes: set.levels.length,
+      par: runPar(set.levels),
+      unlocked: isSetUnlocked(s, setIds, i),
+      completed: s.completedSets.includes(set.id),
+      bestRun: s.bestRunBySet[set.id] ?? null,
+      savedLevelIndex: resumableRun(s, set.id, set.levels.length)?.levelIndex ?? null,
+    })),
     bestByLevel: s.bestByLevel,
-    bestRun: s.bestRun,
   })
 
   const records = createStore<RecordsState>()(() => ({
@@ -113,7 +140,7 @@ export function createGameStores({ levels, storage, emitter }: GameDeps): GameSt
     lastRun: null,
   }))
 
-  const persist = (next: SaveV1, extra: Partial<RecordsState> = {}) => {
+  const persist = (next: SaveV2, extra: Partial<RecordsState> = {}) => {
     // Настройки пишет stores/settings.ts в ту же запись: берём их свежими, чтобы не затереть.
     save = { ...next, settings: storage.read().settings }
     storage.write(save)
@@ -121,7 +148,9 @@ export function createGameStores({ levels, storage, emitter }: GameDeps): GameSt
   }
 
   const game = createStore<GameState>()((set, get) => {
-    const level = (): Level | undefined => levels[get().levelIndex]
+    const levelSet = (): LevelSet | undefined => levelSets[get().setIndex]
+    const levels = (): readonly Level[] => levelSet()?.levels ?? []
+    const level = (): Level | undefined => levels()[get().levelIndex]
     const limit = (): number => {
       const l = level()
       return l ? strokeLimit(l) : Infinity
@@ -142,15 +171,22 @@ export function createGameStores({ levels, storage, emitter }: GameDeps): GameSt
       const score = holeScore(strokes, strokeLimit(l))
       const holeScores = [...s.holeScores, score]
       const hole = recordHoleBest(save, l.id, score)
+      const setId = levelSet()!.id
       let next = hole.save
       let lastRun: RunResult | null = null
-      if (s.levelIndex === levels.length - 1) {
+      if (s.levelIndex === levels().length - 1) {
         const total = runTotal(holeScores)
-        const run = recordRunBest(next, total)
-        next = withRun(run.save, null)
-        lastRun = { total, par: runPar(levels), isNewBest: run.isNewBest }
+        const run = recordRunBest(next, setId, total)
+        const nextIndex = s.setIndex + 1
+        const wasUnlocked = isSetUnlocked(next, setIds, nextIndex)
+        next = markCompleted(withRun(run.save, setId, null), setId)
+        const unlockedSetIndex =
+          nextIndex < levelSets.length && !wasUnlocked && isSetUnlocked(next, setIds, nextIndex)
+            ? nextIndex
+            : null
+        lastRun = { total, par: runPar(levels()), isNewBest: run.isNewBest, unlockedSetIndex }
       } else {
-        next = withRun(next, { levelIndex: s.levelIndex + 1, holeScores })
+        next = withRun(next, setId, { levelIndex: s.levelIndex + 1, holeScores })
       }
       persist(next, {
         lastHole: {
@@ -169,18 +205,25 @@ export function createGameStores({ levels, storage, emitter }: GameDeps): GameSt
     return {
       phase: 'menu',
       paused: false,
+      setIndex: 0,
       levelIndex: 0,
       strokes: 0,
       holeScores: [],
       lastRestPosition: ORIGIN,
 
-      startRun() {
-        const phase = levels.length > 0 ? step('startRun') : null
+      startRun(setIndex) {
+        const target = levelSets[setIndex]
+        if (!target || !isSetUnlocked(save, setIds, setIndex)) return
+        const phase = step('startRun')
         if (!phase) return
-        persist(withRun(save, { levelIndex: 0, holeScores: [] }), { lastHole: null, lastRun: null })
+        persist(withRun(save, target.id, { levelIndex: 0, holeScores: [] }), {
+          lastHole: null,
+          lastRun: null,
+        })
         set({
           phase,
           paused: false,
+          setIndex,
           levelIndex: 0,
           strokes: 0,
           holeScores: [],
@@ -188,14 +231,16 @@ export function createGameStores({ levels, storage, emitter }: GameDeps): GameSt
         })
       },
 
-      continueRun() {
-        const run = resumableRun(save, levels.length)
+      continueRun(setIndex) {
+        const target = levelSets[setIndex]
+        const run = target ? resumableRun(save, target.id, target.levels.length) : null
         const phase = run ? step('continueRun') : null
         if (!run || !phase) return
         records.setState({ lastHole: null, lastRun: null })
         set({
           phase,
           paused: false,
+          setIndex,
           levelIndex: run.levelIndex,
           strokes: 0,
           holeScores: [...run.holeScores],
@@ -261,7 +306,7 @@ export function createGameStores({ levels, storage, emitter }: GameDeps): GameSt
 
       nextHole() {
         const s = get()
-        const phase = step('nextHole', { isLastHole: s.levelIndex >= levels.length - 1 })
+        const phase = step('nextHole', { isLastHole: s.levelIndex >= levels().length - 1 })
         if (!phase) return
         if (phase === 'loading') set({ phase, levelIndex: s.levelIndex + 1, strokes: 0 })
         else set({ phase })
@@ -285,13 +330,17 @@ export function createGameStores({ levels, storage, emitter }: GameDeps): GameSt
     }
   })
 
-  return { levels, game, records }
+  return { levelSets, game, records }
 }
 
-const stores = createGameStores({ levels: loadLevels(), storage: saveStorage, emitter: events })
+const stores = createGameStores({
+  levelSets: loadLevelSets(),
+  storage: saveStorage,
+  emitter: events,
+})
 
-/** Упорядоченный список уровней партии. */
-export const levels = stores.levels
+/** Наборы лунок по порядку. */
+export const levelSets = stores.levelSets
 export const gameStore = stores.game
 export const recordsStore = stores.records
 
@@ -303,13 +352,20 @@ export function useRecords<T>(selector: (state: RecordsState) => T): T {
   return useStore(recordsStore, selector)
 }
 
-/** Текущий уровень партии. */
-export function currentLevel(state: Pick<GameData, 'levelIndex'>): Level | undefined {
-  return levels[state.levelIndex]
+/** Лунки текущего набора. */
+export function currentLevels(state: Pick<GameData, 'setIndex'>): readonly Level[] {
+  return levelSets[state.setIndex]?.levels ?? []
 }
 
-/** Лимит ударов текущего уровня, для HUD. */
-export function currentStrokeLimit(state: Pick<GameData, 'levelIndex'>): number | undefined {
+/** Текущая лунка партии. */
+export function currentLevel(state: Pick<GameData, 'setIndex' | 'levelIndex'>): Level | undefined {
+  return currentLevels(state)[state.levelIndex]
+}
+
+/** Лимит ударов текущей лунки, для HUD. */
+export function currentStrokeLimit(
+  state: Pick<GameData, 'setIndex' | 'levelIndex'>,
+): number | undefined {
   const l = currentLevel(state)
   return l ? strokeLimit(l) : undefined
 }

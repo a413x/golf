@@ -5,7 +5,7 @@
  */
 import { create } from 'zustand'
 import type { GameData, GameState, Phase } from '../../core/types'
-import type { CourseHole, UiRecords } from '../types'
+import type { CourseHole, MenuSet, UiRecords } from '../types'
 
 export const fakeCourse: CourseHole[] = [
   { id: '01-intro', name: 'Первая лунка', par: 2 },
@@ -14,6 +14,35 @@ export const fakeCourse: CourseHole[] = [
   { id: '04-boost', name: 'Разгон', par: 4 },
   { id: '05-teleport', name: 'Портал', par: 4 },
 ]
+
+export const fakeSets: MenuSet[] = [
+  {
+    id: 'easy',
+    name: 'Лёгкий',
+    description: 'Пять лунок, чтобы освоиться.',
+    holes: 5,
+    par: 16,
+    unlocked: true,
+    completed: false,
+    bestRun: 16,
+    savedLevelIndex: 2,
+  },
+  {
+    id: 'hard',
+    name: 'Сложный',
+    description: 'Для тех, кто прошёл первый.',
+    holes: 5,
+    par: 18,
+    unlocked: false,
+    completed: false,
+    bestRun: null,
+    savedLevelIndex: null,
+  },
+]
+
+/** Наборы с изменённым одним набором. */
+const withSet = (sets: readonly MenuSet[], i: number, patch: Partial<MenuSet>) =>
+  sets.map((s, j) => (j === i ? { ...s, ...patch } : s))
 
 export interface DevControls {
   records: UiRecords
@@ -28,6 +57,7 @@ export type FakeGameState = GameState & DevControls
 const initial: GameData = {
   phase: 'menu',
   paused: false,
+  setIndex: 0,
   levelIndex: 0,
   strokes: 0,
   holeScores: [],
@@ -47,15 +77,25 @@ export const useFakeGame = create<FakeGameState>()((set, get) => {
 
   return {
     ...initial,
-    records: { bestRun: 16, savedRun: { levelIndex: 2 }, newRecord: false },
+    records: { sets: fakeSets, bestRun: 16, newRecord: false, unlockedSetIndex: null },
 
-    startRun: () => {
-      set((s) => ({ records: { ...s.records, savedRun: null, newRecord: false } }))
+    startRun: (setIndex) => {
+      if (!get().records.sets[setIndex]?.unlocked) return
+      set((s) => ({
+        setIndex,
+        records: {
+          ...s.records,
+          sets: withSet(s.records.sets, setIndex, { savedLevelIndex: null }),
+          bestRun: s.records.sets[setIndex]?.bestRun ?? null,
+          newRecord: false,
+          unlockedSetIndex: null,
+        },
+      }))
       load(0, [])
     },
-    continueRun: () => {
-      const saved = get().records.savedRun
-      const levelIndex = saved?.levelIndex ?? 0
+    continueRun: (setIndex) => {
+      const levelIndex = get().records.sets[setIndex]?.savedLevelIndex ?? 0
+      set({ setIndex })
       load(levelIndex, [2, 3, 2, 5].slice(0, levelIndex))
     },
     levelLoaded: (start) => {
@@ -94,28 +134,37 @@ export const useFakeGame = create<FakeGameState>()((set, get) => {
         return
       }
       const total = scores.reduce((a, b) => a + b, 0)
-      const newRecord = records.bestRun === null || total < records.bestRun
+      const { setIndex } = get()
+      const current = records.sets[setIndex]
+      const newRecord = !current || current.bestRun === null || total < current.bestRun
+      const next = records.sets[setIndex + 1]
+      const unlockedSetIndex = next && !next.unlocked ? setIndex + 1 : null
+      let sets = withSet(records.sets, setIndex, {
+        completed: true,
+        savedLevelIndex: null,
+        bestRun: newRecord ? total : (current?.bestRun ?? null),
+      })
+      if (unlockedSetIndex !== null) sets = withSet(sets, unlockedSetIndex, { unlocked: true })
       set({
         phase: 'final',
         holeScores: scores,
-        records: {
-          savedRun: null,
-          newRecord,
-          bestRun: newRecord ? total : records.bestRun,
-        },
+        records: { sets, newRecord, bestRun: sets[setIndex]?.bestRun ?? null, unlockedSetIndex },
       })
     },
     restartHole: () => {
       if (!inPhase('menu', 'final')) load(get().levelIndex, get().holeScores)
     },
     toMenu: () => {
-      const { phase, levelIndex } = get()
+      const { phase, levelIndex, setIndex } = get()
       set((s) => ({
         ...initial,
         records: {
           ...s.records,
           newRecord: false,
-          savedRun: phase === 'final' ? null : { levelIndex },
+          unlockedSetIndex: null,
+          sets: withSet(s.records.sets, setIndex, {
+            savedLevelIndex: phase === 'final' ? null : levelIndex,
+          }),
         },
       }))
     },

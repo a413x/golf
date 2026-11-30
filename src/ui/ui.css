@@ -312,7 +312,7 @@
   justify-self: start;
   display: grid;
   gap: 0.75em;
-  width: min(19em, 100%);
+  width: min(22em, 100%);
   padding: 1.6em;
   border-radius: calc(var(--ui-radius) * 1.4);
   background: rgb(255 253 246 / 0.92);
@@ -338,6 +338,83 @@
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--ui-ink-soft);
+}
+
+.ui-sets {
+  display: grid;
+  gap: 0.7em;
+}
+
+.ui-set {
+  display: grid;
+  gap: 0.3em;
+  padding: 0.9em 1em;
+  border-radius: var(--ui-radius);
+  background: var(--ui-paper);
+  box-shadow: inset 0 0 0 0.12em rgb(31 58 42 / 0.08);
+  text-align: left;
+}
+
+.ui-set--locked {
+  background: rgb(31 58 42 / 0.05);
+  color: var(--ui-ink-soft);
+}
+
+.ui-set__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+}
+
+.ui-set__number {
+  font-size: 0.72em;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ui-ink-soft);
+}
+
+.ui-set__done {
+  padding: 0.1em 0.55em;
+  border-radius: 1em;
+  font-size: 0.72em;
+  font-weight: 800;
+  color: #fff;
+  background: var(--ui-good);
+}
+
+.ui-set__name {
+  margin: 0;
+  font-size: 1.35em;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.ui-set__desc,
+.ui-set__meta,
+.ui-set__locked {
+  margin: 0;
+  font-size: 0.85em;
+}
+
+.ui-set__meta {
+  color: var(--ui-ink-soft);
+}
+
+.ui-set__locked {
+  font-weight: 700;
+}
+
+.ui-set__actions {
+  display: flex;
+  gap: 0.5em;
+  align-items: stretch;
+  margin-top: 0.3em;
+}
+
+.ui-set__actions .ui-btn--primary {
+  flex: 1;
 }
 
 .ui-menu__links {
@@ -682,6 +759,11 @@
   font-weight: 900;
   rotate: -3deg;
   animation: ui-pop 0.5s 0.2s cubic-bezier(0.2, 1.8, 0.4, 1) both;
+}
+
+.ui-badge--unlock {
+  background: var(--ui-good);
+  color: #fff;
 }
 
 .ui-scorecard-wrap {

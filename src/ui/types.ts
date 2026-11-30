@@ -1,6 +1,6 @@
 /**
- * Данные, которые UI получает помимо GameState. В волне 3 их собирает адаптер
- * из levels (core/levels.ts) и сохранения (core/save.ts).
+ * Данные, которые UI получает помимо GameState. Их собирает адаптер GameUiConnected
+ * из наборов лунок (core/levels.ts) и сохранения (stores/game.ts → recordsStore).
  */
 export interface CourseHole {
   id: string
@@ -8,11 +8,27 @@ export interface CourseHole {
   par: number
 }
 
-export interface UiRecords {
-  /** Лучшая сумма ударов за партию на текущем наборе уровней. */
+/** Набор лунок («уровень») для меню. */
+export interface MenuSet {
+  id: string
+  name: string
+  description?: string | undefined
+  holes: number
+  par: number
+  unlocked: boolean
+  completed: boolean
+  /** Лучшая сумма ударов за партию этого набора. */
   bestRun: number | null
-  /** Незаконченная партия в сохранении: от неё зависит подпись кнопки «Играть». */
-  savedRun: { levelIndex: number } | null
-  /** Только что сыгранная партия побила рекорд (показывается в FinalCard). */
+  /** Незаконченная партия: номер лунки (с 0), с которой продолжить, или null. */
+  savedLevelIndex: number | null
+}
+
+export interface UiRecords {
+  sets: readonly MenuSet[]
+  /** Лучшая сумма текущего набора (показывается в FinalCard). */
+  bestRun: number | null
+  /** Только что сыгранная партия побила рекорд набора. */
   newRecord: boolean
+  /** Индекс набора, который открыла только что сыгранная партия, или null. */
+  unlockedSetIndex: number | null
 }

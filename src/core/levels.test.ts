@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { TILE_CATALOG } from '../scene/tiles/catalog'
 import { buildCourse } from './course'
 import { LevelSchema } from './level-schema'
-import { levelFiles } from './levels'
+import { levelFiles, loadLevelSets } from './levels'
 import { validateWater } from './water'
 
 describe('levels', () => {
@@ -27,5 +27,21 @@ describe('levels', () => {
   it('id уровней уникальны', () => {
     const ids = levelFiles.map(([, data]) => LevelSchema.parse(data).id)
     expect(new Set(ids).size).toBe(ids.length)
+  })
+})
+
+describe('наборы лунок (уровни)', () => {
+  const sets = loadLevelSets()
+
+  it('у каждой папки уровня есть описание и пять лунок', () => {
+    expect(sets.length).toBeGreaterThanOrEqual(2)
+    for (const set of sets) expect(set.levels, set.id).toHaveLength(5)
+  })
+
+  it('id уровней уникальны, а лунки разных уровней не повторяются', () => {
+    expect(new Set(sets.map((s) => s.id)).size).toBe(sets.length)
+    const all = sets.flatMap((s) => s.levels.map((l) => l.id))
+    expect(new Set(all).size).toBe(all.length)
+    expect(all.length).toBe(levelFiles.length)
   })
 })

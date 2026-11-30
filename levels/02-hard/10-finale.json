@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "id": "10-finale",
+  "name": "Финал",
+  "par": 4,
+  "strokeLimit": 9,
+  "start": { "cell": [0, 0] },
+  "tiles": [
+    { "type": "end", "cell": [0, 0], "rot": 180 },
+    { "type": "straight", "cell": [0, 1], "rot": 0 },
+    { "type": "straight", "cell": [0, 2], "rot": 0 },
+    { "type": "skew-corner", "cell": [0, 3], "rot": 0 },
+    { "type": "straight", "cell": [-1, 3], "rot": 90 },
+    { "type": "ramp", "cell": [-2, 3], "rot": 270 },
+    { "type": "straight-raised", "cell": [-3, 3], "rot": 90 },
+    { "type": "hole-round-raised", "cell": [-4, 3], "rot": 270 }
+  ],
+  "elements": [
+    {
+      "kind": "obstacle",
+      "model": "windmill",
+      "cell": [0, 2],
+      "motion": { "type": "rotate", "axis": "z", "period": 3 }
+    },
+    { "kind": "booster", "cell": [-1, 3], "dir": 270, "targetSpeed": 4.5 }
+  ]
+}
