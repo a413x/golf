@@ -5,8 +5,6 @@
   Kenney — Minigolf Kit 3.1, https://kenney.nl/assets/minigolf-kit
   Лицензия: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
   Спасибо Kenney (www.kenney.nl).
-  Модели *-raised.glb собраны из моделей набора (тайл на опорах supports-low)
-  скриптом scripts/compose-glb.mjs.
 
 Звуки (public/sounds/sfx.webm, public/sounds/sfx.mp3)
   Синтезированы для этого проекта скриптом scripts/gen-sounds.mjs

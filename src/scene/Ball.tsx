@@ -7,6 +7,7 @@ import {
   type CollisionEnterPayload,
 } from '@react-three/rapier'
 import { useMemo, useRef } from 'react'
+import { FrontSide } from 'three'
 import { rollingResistanceFactor, StopDetector, type XYZ } from '../core/ball-motion'
 import type { Vec3 } from '../core/math'
 import { getPhysicsConfig } from '../core/physics-config'
@@ -135,7 +136,12 @@ export function Ball({ handle, start, killY, onStopped, onOut }: BallProps) {
       />
       <mesh ref={handle.mesh} castShadow scale={config.ball.radius}>
         <sphereGeometry args={[1, 32, 16]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.35} />
+        {/*
+          В карту теней — передние грани. По умолчанию three рисует задние, то есть нижнюю
+          полусферу у самого пола, и при normalBias солнца пол под центром мяча выходил
+          освещённым: тень была кольцом. Сам мяч тени не принимает, акне на нём нет.
+        */}
+        <meshStandardMaterial color="#ffffff" roughness={0.35} shadowSide={FrontSide} />
       </mesh>
     </RigidBody>
   )

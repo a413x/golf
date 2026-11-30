@@ -81,7 +81,7 @@ export const RAMP_PROFILE: readonly SlopePoint[] = [
   [0.5, 0.5],
 ]
 
-/** Подъём приподнятых тайлов: верх горки `ramp`. Под ними опоры Kenney `supports-low` (0,5 м). */
+/** Подъём приподнятых тайлов: верх горки `ramp`. Опор под ними нет — трасса висит «островом». */
 export const RAISED = 0.5
 
 /**
@@ -132,29 +132,26 @@ export const TILE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
 
   /** Горка: подъём на RAISED вдоль +z, дальше — приподнятые тайлы. Вниз — rot 180. */
   ramp: { model: model('ramp'), colliders: slopeWalls(RAMP_PROFILE), slope: RAMP_PROFILE },
-  // Приподнятые тайлы: тайл Kenney на опорах supports-low, модель собрана scripts/compose-glb.mjs.
+  // Приподнятые тайлы: обычная модель Kenney на высоте RAISED, без опор (плейтест 2026-11-30).
   'straight-raised': {
-    model: model('straight-raised'),
+    model: model('straight'),
     colliders: [wallX(-1), wallX(1)],
     elevation: RAISED,
   },
   'corner-raised': {
-    model: model('corner-raised'),
+    model: model('corner'),
     colliders: [wallX(1), wallZ(1)],
     elevation: RAISED,
   },
   'hole-round-raised': {
-    model: model('hole-round-raised'),
+    model: model('hole-round'),
     colliders: [wallX(-1, -0.5, 0), wallX(1, -0.5, 0), ...roundEnd()],
     hole: HOLE_CENTER,
     elevation: RAISED,
   },
 }
 
-/** Флажок над лункой (только визуал). */
-export const FLAG_MODEL = model('flag-red')
-
 /** Все модели каталога: для предзагрузки. */
 export const ALL_MODELS: readonly string[] = [
-  ...new Set([...Object.values(TILE_CATALOG).map((t) => t.model), FLAG_MODEL]),
+  ...new Set(Object.values(TILE_CATALOG).map((t) => t.model)),
 ]

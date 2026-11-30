@@ -17,6 +17,7 @@ import { Elements } from './elements/Elements'
 import type { ElementContext } from './elements/types'
 import { SceneEnvironment } from './Environment'
 import { Level } from './Level'
+import { Prewarm } from './Prewarm'
 import { TILE_CATALOG } from './tiles/catalog'
 import { usePhysicsConfig } from './usePhysicsConfig'
 
@@ -156,7 +157,15 @@ export function Game() {
   return (
     <>
       {/* "percentage" — PCFShadowMap: PCFSoftShadowMap в этой версии three удалён. */}
-      <Canvas shadows="percentage" onContextMenu={(e) => e.preventDefault()}>
+      <Canvas
+        shadows="percentage"
+        onContextMenu={(e) => e.preventDefault()}
+        onCreated={({ gl }) => {
+          // Проверка ошибок шейдеров синхронно ждёт компиляцию при первом использовании
+          // программы — первый удар подлагивал. В production она не нужна.
+          gl.debug.checkShaderErrors = import.meta.env.DEV
+        }}
+      >
         <SceneEnvironment course={course} />
         <Suspense fallback={null}>
           {/* Фиксированный шаг 1/60 с аккумулятором: физика не зависит от частоты кадров (N-11). */}
@@ -178,6 +187,8 @@ export function Game() {
               onOut={onOut}
             />
           </Physics>
+          {/* Внутри Suspense: прогрев после загрузки моделей уровня. */}
+          <Prewarm token={`${level.id}:${loads}`} />
         </Suspense>
         <Shooter ball={ball} />
         <FollowCamera key={loads} ball={ball} initialYaw={course.cameraYaw} overview={overview} />

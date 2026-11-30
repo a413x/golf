@@ -31,7 +31,6 @@ import { degToRad, TILE_SIZE } from '../../core/course'
 import { getPhysicsConfig } from '../../core/physics-config'
 import { events } from '../../events'
 import { gameStore } from '../../stores/game'
-import { settingsStore } from '../../stores/settings'
 import type { ElementModule, ElementProps } from './types'
 
 /** Палитра бустера: тёмная полоса, тёплые стрелки, светящиеся края. */
@@ -40,8 +39,11 @@ const ARROW_COLORS = ['#ffd23f', '#ff9f1c', '#ff5d3a'] as const
 const EDGE_COLOR = '#ffb347'
 /** Стрелок на один повтор текстуры и повторов на клетку. */
 const ARROWS_PER_TILE = 3
-/** Скорость бега стрелок, повторов текстуры в секунду. */
-const SCROLL_SPEED = 0.9
+/**
+ * Скорость бега стрелок, повторов текстуры в секунду. Стрелки бегут всегда: «уменьшить движение»
+ * по F-75 отключает только тряску камеры.
+ */
+const SCROLL_SPEED = 1.6
 /** Над полом: без z-fighting с моделью Kenney. */
 const LIFT = 0.003
 /** Яркость вспышки при въезде и её затухание, 1/с. */
@@ -135,7 +137,7 @@ function BoosterPad({ element, ctx }: ElementProps<'booster'>) {
   })
 
   useFrame((_, delta) => {
-    if (!settingsStore.getState().reduceMotion) map.offset.y += SCROLL_SPEED * delta
+    map.offset.y = (map.offset.y + SCROLL_SPEED * delta) % 1
     flash.current = Math.max(0, flash.current - FLASH_DECAY * delta)
     glow.opacity = 0.35 + 0.65 * flash.current
   })

@@ -8,7 +8,7 @@
  */
 import { Trail } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Vector3, type Group, type Mesh, type Object3D } from 'three'
 import { events as defaultBus, type Emitter, type GameEvents } from '../../events'
 import { trailFactor } from './trail-logic'
@@ -24,8 +24,15 @@ export interface BallTrailProps {
   length?: number
 }
 
-/** Скачок мяча дальше этого расстояния за кадр — телепорт или респаун: след сбрасывается. */
+/** Скачок мяча дальше этого расстояния за кадр — телепорт или респаун: след прячется. */
 const JUMP_DISTANCE = 1.5
+/**
+ * Сколько след скрыт после скачка, с: за это время его хвост целиком обновляется, и линии
+ * через всю трассу не видно. Trail не пересоздаётся: при пересоздании drei освобождает материал,
+ * three выбрасывает шейдерную программу и компилирует её заново при первом показе — удар
+ * подлагивал.
+ */
+const HIDE_AFTER_JUMP = 0.7
 
 export function BallTrail({
   target,
@@ -40,7 +47,8 @@ export function BallTrail({
   const speed = useRef(0)
   const prev = useRef(new Vector3())
   const world = useRef(new Vector3())
-  const [generation, setGeneration] = useState(0)
+  /** Сколько ещё секунд след скрыт после скачка мяча. */
+  const hidden = useRef(HIDE_AFTER_JUMP)
 
   // Якорь сразу ставим на мяч, иначе Trail начнётся с хвоста из начала координат.
   useLayoutEffect(() => {
@@ -50,9 +58,15 @@ export function BallTrail({
     anchor.current.position.copy(prev.current)
     speed.current = 0
     factor.current = 0
-  }, [target, generation])
+  }, [target])
 
-  useEffect(() => bus.on('teleport', () => setGeneration((g) => g + 1)), [bus])
+  useEffect(
+    () =>
+      bus.on('teleport', () => {
+        hidden.current = HIDE_AFTER_JUMP
+      }),
+    [bus],
+  )
 
   // Отрицательный приоритет: якорь обновляется раньше, чем Trail читает его позицию.
   useFrame((_, delta) => {
@@ -63,8 +77,13 @@ export function BallTrail({
     const dist = world.current.distanceTo(prev.current)
     prev.current.copy(world.current)
     a.position.copy(world.current)
-    if (dist > JUMP_DISTANCE) {
-      setGeneration((g) => g + 1)
+    if (dist > JUMP_DISTANCE) hidden.current = HIDE_AFTER_JUMP
+    const mesh = line.current
+    if (hidden.current > 0) {
+      hidden.current -= delta
+      speed.current = 0
+      factor.current = 0
+      if (mesh) (mesh.material as { opacity: number }).opacity = 0
       return
     }
     const dt = Math.max(delta, 1e-3)
@@ -72,7 +91,6 @@ export function BallTrail({
     speed.current += (dist / dt - speed.current) * Math.min(1, dt * 12)
     factor.current = trailFactor(speed.current)
 
-    const mesh = line.current
     if (mesh) {
       const material = mesh.material as {
         opacity: number
@@ -81,8 +99,9 @@ export function BallTrail({
       }
       material.transparent = true
       material.depthWrite = false
-      material.opacity = 0.75 * factor.current
-      mesh.visible = factor.current > 0.01
+      // Не прячем через visible: след всегда рисуется (невидимый при opacity 0), и его шейдер
+      // компилируется при загрузке лунки, а не на первом ударе.
+      material.opacity = factor.current > 0.01 ? 0.75 * factor.current : 0
     }
   }, -1)
 
@@ -90,7 +109,6 @@ export function BallTrail({
     <>
       <group ref={anchor} />
       <Trail
-        key={generation}
         ref={line as never}
         target={anchor as RefObject<Object3D>}
         color={color}

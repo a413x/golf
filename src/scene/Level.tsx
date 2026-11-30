@@ -4,7 +4,8 @@ import { useMemo } from 'react'
 import type { ColliderDef, SurfaceMaterial } from '../core/colliders'
 import type { Course, PlacedTile } from '../core/course'
 import { usePhysicsConfig } from './usePhysicsConfig'
-import { ALL_MODELS, FLAG_MODEL, TILE_CATALOG } from './tiles/catalog'
+import { HoleDecor } from './HoleDecor'
+import { ALL_MODELS, TILE_CATALOG } from './tiles/catalog'
 import type { BallHandle } from './ball-handle'
 
 const base = import.meta.env.BASE_URL
@@ -116,9 +117,7 @@ export function Level({ course, ball }: { course: Course; ball: BallHandle }) {
         ))}
       </RigidBody>
       {course.holes.map((h, i) => (
-        <group key={`flag${i}`} position={[...h.position]}>
-          <Model path={FLAG_MODEL} />
-        </group>
+        <HoleDecor key={`decor${i}`} position={h.position} />
       ))}
     </>
   )
