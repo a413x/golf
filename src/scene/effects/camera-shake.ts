@@ -16,12 +16,22 @@ export const SHAKE = {
   /** Наибольшая тряска (trauma), которую даёт одно событие. Тряска «короткая и слабая». */
   shotTrauma: 0.45,
   collisionTrauma: 0.6,
-  /** Смещение при trauma = 1, метры. */
-  maxOffset: 0.25,
+  /**
+   * Смещение при trauma = 1, метры. Было 0,25 — при тайле 1 м и камере в 4 м это слишком сильно
+   * (F-72: «короткая и слабая»).
+   */
+  maxOffset: 0.08,
   /** Время полного затухания от trauma = 1, секунды. */
   duration: 0.45,
   /** Частота шума, Гц. */
   frequency: 22,
+  /**
+   * Наибольший шаг собственных часов тряски за кадр, с. Таймер браузера бывает огрублён
+   * и с дрожанием (Firefox), а вкладка может спать: тряска не должна прыгать по фазе шума.
+   */
+  maxFrameDt: 1 / 20,
+  /** Сглаживание выхода, 1/с: смещение камеры не скачет, даже если шум сменился резко. */
+  smoothing: 20,
 } as const
 
 export interface ShakeOptions {
@@ -56,29 +66,51 @@ export function createCameraShake(options: ShakeOptions = {}): CameraShake {
   const now = options.now ?? (() => performance.now() / 1000)
   const bus = options.bus ?? defaultBus
 
+  /** Сила тряски 0..1, затухает по собственным часам. */
   let trauma = 0
-  let traumaTime = 0
+  /** Собственные часы тряски: идут шагами не больше maxFrameDt, не назад. */
+  let clock = 0
+  let lastNow: number | null = null
+  /** Сглаженное смещение, которое отдаётся камере. */
+  let offset: [number, number, number] = [0, 0, 0]
 
-  function current(t: number): number {
-    return Math.max(0, trauma - (t - traumaTime) / SHAKE.duration)
-  }
-
+  /** Новое событие не складывается с текущей тряской: берётся наибольшая. */
   function addTrauma(amount: number) {
     if (getReduceMotion()) return
-    const t = now()
-    trauma = Math.min(1, current(t) + Math.max(0, amount))
-    traumaTime = t
+    trauma = Math.min(1, Math.max(trauma, amount))
   }
 
   function getShakeOffset(): Vec3 {
-    if (getReduceMotion()) return ZERO
     const t = now()
-    const k = current(t)
-    if (k <= 0) return ZERO
+    const dt = lastNow === null ? 0 : Math.min(Math.max(t - lastNow, 0), SHAKE.maxFrameDt)
+    lastNow = t
+    if (getReduceMotion()) {
+      trauma = 0
+      offset = [0, 0, 0]
+      return ZERO
+    }
+    clock += dt
+    trauma = Math.max(0, trauma - dt / SHAKE.duration)
+
     // Квадрат даёт мягкое начало затухания и резкий конец.
-    const amp = SHAKE.maxOffset * k * k
-    const p = t * SHAKE.frequency
-    return [amp * smoothNoise(p, 0.1), amp * smoothNoise(p, 11.3), amp * smoothNoise(p, 23.7)]
+    const amp = SHAKE.maxOffset * trauma * trauma
+    const p = clock * SHAKE.frequency
+    const target = [
+      amp * smoothNoise(p, 0.1),
+      amp * smoothNoise(p, 11.3),
+      amp * smoothNoise(p, 23.7),
+    ]
+    const k = 1 - Math.exp(-SHAKE.smoothing * dt)
+    offset = [
+      offset[0] + (target[0]! - offset[0]) * k,
+      offset[1] + (target[1]! - offset[1]) * k,
+      offset[2] + (target[2]! - offset[2]) * k,
+    ]
+    if (trauma === 0 && Math.hypot(...offset) < 1e-4) {
+      offset = [0, 0, 0]
+      return ZERO
+    }
+    return offset
   }
 
   const unsubscribe = [
@@ -102,6 +134,7 @@ export function createCameraShake(options: ShakeOptions = {}): CameraShake {
     dispose() {
       unsubscribe.forEach((off) => off())
       trauma = 0
+      offset = [0, 0, 0]
     },
   }
 }
