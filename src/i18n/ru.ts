@@ -2,7 +2,7 @@
  * Все строки интерфейса (N-40). Английский добавим вторым файлом с тем же типом `Strings`.
  */
 export const ru = {
-  // TODO: название игры ещё не выбрано (requirements §6).
+  // Название выбрано 2026-11-30: оставить нейтральное «Мини-гольф».
   title: 'Мини-гольф',
   subtitle: 'Тяни, целься, попадай',
 
@@ -26,6 +26,7 @@ export const ru = {
     // N-41: только CC0 или аналогичные лицензии.
     assets: [
       { what: 'Модели трасс', who: 'Kenney — Minigolf Kit (kenney.nl)', license: 'CC0' },
+      { what: 'Освещение', who: 'Poly Haven — HDR неба (polyhaven.com)', license: 'CC0' },
       { what: 'Звуки', who: 'синтезированы для игры', license: 'CC0' },
     ],
     tech: 'Сделано на React Three Fiber и Rapier.',

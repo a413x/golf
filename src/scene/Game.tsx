@@ -155,7 +155,8 @@ export function Game() {
 
   return (
     <>
-      <Canvas shadows onContextMenu={(e) => e.preventDefault()}>
+      {/* "percentage" — PCFShadowMap: PCFSoftShadowMap в этой версии three удалён. */}
+      <Canvas shadows="percentage" onContextMenu={(e) => e.preventDefault()}>
         <SceneEnvironment course={course} />
         <Suspense fallback={null}>
           {/* Фиксированный шаг 1/60 с аккумулятором: физика не зависит от частоты кадров (N-11). */}

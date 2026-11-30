@@ -54,7 +54,7 @@ export function Particles({ ballRef, bus = defaultBus }: ParticlesProps) {
           : new MeshStandardMaterial({
               roughness: shape === 'drop' ? 0.15 : 0.6,
               metalness: 0,
-              side: shape === 'flake' ? DoubleSide : undefined,
+              ...(shape === 'flake' ? { side: DoubleSide } : {}),
             })
       const mesh = new InstancedMesh(geometry, material, CAPACITY[shape])
       mesh.count = 0
