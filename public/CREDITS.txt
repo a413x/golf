@@ -11,3 +11,12 @@
   (удар, стук о бортик и препятствие, всплеск, лунка, фанфара, аут, бустер, телепорт).
   Сторонних записей не содержат.
   Лицензия: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+
+Карта освещения (public/env/sky-512.hdr)
+  Poly Haven — «Kloofendal 48d Partly Cloudy (Pure Sky)»,
+  https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+  Версия 1k уменьшена до 512×256 скриптом scripts/downsample-hdr.mjs.
+  Лицензия: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+
+Небо, долина, холмы, деревья и облака
+  Собраны в коде (src/scene/sky/), сторонних ассетов не содержат.
