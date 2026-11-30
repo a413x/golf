@@ -108,6 +108,12 @@ export function Game() {
     () => buildCourse(level, TILE_CATALOG, DEFAULT_PHYSICS_CONFIG.ball.radius),
     [level],
   )
+  const overview = useMemo(() => {
+    const { min, max } = course.bounds
+    const center = [(min[0] + max[0]) / 2, 0, (min[2] + max[2]) / 2] as const
+    const radius = Math.hypot(max[0] - min[0], max[2] - min[2]) / 2
+    return { center, radius }
+  }, [course])
   const loads = useLoadCount()
   const clock = useRef(0)
   // Часы уровня обнуляются при каждой загрузке лунки.
@@ -173,7 +179,7 @@ export function Game() {
           </Physics>
         </Suspense>
         <Shooter ball={ball} />
-        <FollowCamera key={loads} ball={ball} initialYaw={course.cameraYaw} />
+        <FollowCamera key={loads} ball={ball} initialYaw={course.cameraYaw} overview={overview} />
         <BallTrail target={ball.mesh} width={0.3} />
         <Particles ballRef={ball.mesh} />
       </Canvas>

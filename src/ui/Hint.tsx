@@ -22,6 +22,7 @@ export function Hint({ onDismiss }: HintProps) {
           <li>{ru.hint.power}</li>
           <li>{ru.hint.cancel}</li>
           <li className="ui-hint__muted">{ru.hint.camera}</li>
+          <li className="ui-hint__muted">{ru.hint.overview}</li>
         </ul>
       </div>
       <button className="ui-btn ui-btn--small" onClick={onDismiss}>

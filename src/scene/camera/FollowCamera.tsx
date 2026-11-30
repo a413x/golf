@@ -20,7 +20,27 @@ const damp = (sharpness: number, dt: number) => 1 - Math.exp(-sharpness * dt)
  * Камера на сферических координатах (yaw, pitch, distance) вокруг цели, без OrbitControls (F-10, F-11).
  * ЛКМ не трогает: он целиком принадлежит прицеливанию.
  */
-export function FollowCamera({ ball, initialYaw = 0 }: { ball: BallHandle; initialYaw?: number }) {
+/** Обзор трассы сверху (F-13): центр уровня и радиус, в который он должен поместиться. */
+export interface CourseOverview {
+  center: readonly [number, number, number]
+  radius: number
+}
+
+const OVERVIEW_KEY = 'Space'
+/** Наклон камеры в режиме обзора, рад: почти сверху. */
+const OVERVIEW_PITCH = 1.25
+/** Скорость перехода в обзор и обратно, 1/с. */
+const OVERVIEW_SHARPNESS = 5
+
+export function FollowCamera({
+  ball,
+  initialYaw = 0,
+  overview,
+}: {
+  ball: BallHandle
+  initialYaw?: number
+  overview?: CourseOverview
+}) {
   const config = usePhysicsConfig()
   const camRef = useRef<ThreePerspectiveCamera>(null)
   const gl = useThree((s) => s.gl)
@@ -35,6 +55,10 @@ export function FollowCamera({ ball, initialYaw = 0 }: { ball: BallHandle; initi
       ballPos: new Vector3(),
       initialized: false,
       keys: new Set<string>(),
+      /** 0 — камера у мяча, 1 — обзор трассы. */
+      overviewBlend: 0,
+      center: new Vector3(),
+      viewTarget: new Vector3(),
     }
   }, [initialYaw])
 
@@ -79,8 +103,15 @@ export function FollowCamera({ ball, initialYaw = 0 }: { ball: BallHandle; initi
         c.maxDistance,
       )
     }
-    const onKeyDown = (e: KeyboardEvent) => state.keys.add(e.code)
-    const onKeyUp = (e: KeyboardEvent) => state.keys.delete(e.code)
+    // Пробел не должен нажимать кнопку интерфейса, на которой остался фокус.
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === OVERVIEW_KEY) e.preventDefault()
+      state.keys.add(e.code)
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === OVERVIEW_KEY) e.preventDefault()
+      state.keys.delete(e.code)
+    }
     const onBlur = () => state.keys.clear()
 
     el.addEventListener('pointerdown', onDown)
@@ -131,14 +162,29 @@ export function FollowCamera({ ball, initialYaw = 0 }: { ball: BallHandle; initi
       state.target.lerp(state.ballPos, damp(c.followSharpness, dt))
     }
 
-    const horizontal = Math.cos(state.pitch) * state.distance
+    // Обзор трассы: плавно смешиваем цель, дистанцию и наклон с видом сверху на центр уровня.
+    const wantOverview = overview && state.keys.has(OVERVIEW_KEY) ? 1 : 0
+    state.overviewBlend += (wantOverview - state.overviewBlend) * damp(OVERVIEW_SHARPNESS, dt)
+    const k = state.overviewBlend
+    let distance = state.distance
+    let pitch = state.pitch
+    state.viewTarget.copy(state.target)
+    if (overview && k > 1e-3) {
+      state.center.set(...overview.center)
+      const fit = overview.radius / Math.tan(((cam.fov / 2) * Math.PI) / 180)
+      state.viewTarget.lerp(state.center, k)
+      distance += (fit * 1.1 - distance) * k
+      pitch += (OVERVIEW_PITCH - pitch) * k
+    }
+
+    const horizontal = Math.cos(pitch) * distance
     cam.position.set(
-      state.target.x + Math.sin(state.yaw) * horizontal,
-      state.target.y + Math.sin(state.pitch) * state.distance,
-      state.target.z + Math.cos(state.yaw) * horizontal,
+      state.viewTarget.x + Math.sin(state.yaw) * horizontal,
+      state.viewTarget.y + Math.sin(pitch) * distance,
+      state.viewTarget.z + Math.cos(state.yaw) * horizontal,
     )
     // Тряска — после расчёта орбиты, чтобы не копилась в yaw/pitch (F-72).
-    cam.lookAt(state.target)
+    cam.lookAt(state.viewTarget)
     const [sx, sy, sz] = getShakeOffset()
     cam.position.x += sx
     cam.position.y += sy
