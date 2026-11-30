@@ -19,7 +19,12 @@ export interface GameData {
   phase: Phase
   /** Флаг поверх фазы, не отдельная фаза. В фазе 'dragging' не включается. */
   paused: boolean
-  /** Индекс текущего уровня в упорядоченном списке уровней. */
+  /**
+   * Индекс набора лунок («уровня» в интерфейсе: Лёгкий, Сложный…) в упорядоченном списке наборов.
+   * Партия играется внутри одного набора.
+   */
+  setIndex: number
+  /** Индекс текущей лунки внутри набора. */
   levelIndex: number
   /** Удары на текущей лунке, включая штрафные. */
   strokes: number
@@ -34,10 +39,13 @@ export interface GameData {
  * игнорируется (таблица переходов в core/phases.ts).
  */
 export interface GameActions {
-  /** menu/final → loading: новая партия с первого уровня. */
-  startRun(): void
-  /** menu → loading: продолжить сохранённую партию. */
-  continueRun(): void
+  /**
+   * menu/final → loading: новая партия набора setIndex с первой лунки. Набор должен быть открыт
+   * (первый открыт всегда, следующий — после прохождения предыдущего), иначе экшен игнорируется.
+   */
+  startRun(setIndex: number): void
+  /** menu → loading: продолжить сохранённую партию набора setIndex. */
+  continueRun(setIndex: number): void
   /** loading → aiming: уровень построен, мяч на старте. */
   levelLoaded(start: Vec3): void
   /** aiming → dragging: игрок зажал ЛКМ на мяче. */
