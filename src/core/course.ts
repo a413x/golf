@@ -25,6 +25,14 @@ export const HOLE = {
   wallThickness: 0.05,
 } as const
 
+/**
+ * Боксы пола опущены на эту величину под сплошную треугольную сетку пола (floorMesh):
+ * катится мяч по сетке, а боксы — страховка от провала. На стыках боксов мяч цеплялся
+ * за внутренние рёбра и подпрыгивал; у сетки внутренние рёбра исправляет Rapier.
+ * Опущены заметно: на скорости мяч проседает в сетку на несколько миллиметров.
+ */
+export const FLOOR_SINK = 0.02
+
 /** Ниже этой высоты мяч считается вылетевшим за трассу. */
 export const KILL_Y = -1
 
@@ -50,10 +58,21 @@ export interface PlacedHole {
   sensor: Box
 }
 
+/** Треугольная сетка: вершины x, y, z подряд и индексы треугольников. */
+export interface TriMesh {
+  vertices: number[]
+  indices: number[]
+}
+
 export interface Course {
   tiles: PlacedTile[]
-  /** Объединённые полы в мировых координатах. */
+  /** Объединённые полы в мировых координатах (страховка под floorMesh). */
   floors: Box[]
+  /**
+   * Поверхность пола всей трассы одной сеткой с общими вершинами, включая клетки лунок
+   * с проёмом. В Rapier — trimesh с флагом FIX_INTERNAL_EDGES.
+   */
+  floorMesh: TriMesh
   holes: PlacedHole[]
   /** Центр мяча на старте при радиусе ballRadius. */
   start: Vec3
@@ -111,8 +130,69 @@ function floorBox(x0: number, z0: number, x1: number, z1: number): Box {
   return {
     shape: 'box',
     size: [maxX - minX, FLOOR_THICKNESS, maxZ - minZ],
-    position: [(minX + maxX) / 2, FLOOR_TOP - FLOOR_THICKNESS / 2, (minZ + maxZ) / 2],
+    position: [(minX + maxX) / 2, FLOOR_TOP - FLOOR_SINK - FLOOR_THICKNESS / 2, (minZ + maxZ) / 2],
     material: 'green',
+  }
+}
+
+/** Сборщик сетки пола: общие вершины по координатам, треугольники нормалью вверх. */
+class FloorMeshBuilder {
+  readonly vertices: number[] = []
+  readonly indices: number[] = []
+  private readonly index = new Map<string, number>()
+
+  private vertex(x: number, z: number): number {
+    const k = `${x.toFixed(5)},${z.toFixed(5)}`
+    let i = this.index.get(k)
+    if (i === undefined) {
+      i = this.vertices.length / 3
+      this.vertices.push(x, FLOOR_TOP, z)
+      this.index.set(k, i)
+    }
+    return i
+  }
+
+  /** Треугольник с нормалью +y независимо от порядка точек. */
+  triangle(a: [number, number], b: [number, number], c: [number, number]) {
+    const up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1])
+    const [p, q] = up > 0 ? [b, c] : [c, b]
+    this.indices.push(this.vertex(...a), this.vertex(...p), this.vertex(...q))
+  }
+
+  /** Четырёхугольник по углам в порядке обхода. */
+  quad(a: [number, number], b: [number, number], c: [number, number], d: [number, number]) {
+    this.triangle(a, b, c)
+    this.triangle(a, c, d)
+  }
+
+  /** Целая клетка: два треугольника на углах клетки, общих с соседями. */
+  cell([cx, , cz]: Vec3) {
+    const h = TILE_SIZE / 2
+    this.quad([cx - h, cz - h], [cx + h, cz - h], [cx + h, cz + h], [cx - h, cz + h])
+  }
+
+  /**
+   * Клетка с квадратным проёмом: кольцо из 8 треугольников между углами клетки и углами
+   * проёма. Новых вершин на сторонах клетки нет, поэтому с соседями нет Т-стыков.
+   */
+  cellWithOpening([cx, , cz]: Vec3, [hx, , hz]: Vec3, a: number) {
+    const h = TILE_SIZE / 2
+    const outer: [number, number][] = [
+      [cx - h, cz - h],
+      [cx + h, cz - h],
+      [cx + h, cz + h],
+      [cx - h, cz + h],
+    ]
+    const inner: [number, number][] = [
+      [hx - a, hz - a],
+      [hx + a, hz - a],
+      [hx + a, hz + a],
+      [hx - a, hz + a],
+    ]
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4
+      this.quad(outer[i]!, outer[j]!, inner[j]!, inner[i]!)
+    }
   }
 }
 
@@ -133,12 +213,13 @@ export function buildHole(cellPos: Vec3, center: Vec3): PlacedHole {
     material: 'green',
   })
   const floorBottom = y - FLOOR_THICKNESS / 2
+  const top = FLOOR_TOP - FLOOR_SINK
   const floor = [
     // Полосы во всю ширину клетки перед и за проёмом, и две вставки по бокам.
-    box(minX, maxX, minZ, cz - a, floorBottom, FLOOR_TOP),
-    box(minX, maxX, cz + a, maxZ, floorBottom, FLOOR_TOP),
-    box(minX, cx - a, cz - a, cz + a, floorBottom, FLOOR_TOP),
-    box(cx + a, maxX, cz - a, cz + a, floorBottom, FLOOR_TOP),
+    box(minX, maxX, minZ, cz - a, floorBottom, top),
+    box(minX, maxX, cz + a, maxZ, floorBottom, top),
+    box(minX, cx - a, cz - a, cz + a, floorBottom, top),
+    box(cx + a, maxX, cz - a, cz + a, floorBottom, top),
   ]
   const bottom = FLOOR_TOP - HOLE.depth
   const t = HOLE.wallThickness
@@ -166,6 +247,7 @@ export function buildCourse(
   const floorCells: Cell[] = []
   const holes: PlacedHole[] = []
   const occupied = new Set<string>()
+  const mesh = new FloorMeshBuilder()
 
   for (const tile of level.tiles) {
     const def = catalog[tile.type]
@@ -180,9 +262,12 @@ export function buildCourse(
 
     if (def.hole) {
       const local = rotateY(def.hole.position, yaw)
-      holes.push(buildHole(position, [position[0] + local[0], 0, position[2] + local[2]]))
+      const center: Vec3 = [position[0] + local[0], 0, position[2] + local[2]]
+      holes.push(buildHole(position, center))
+      mesh.cellWithOpening(position, center, HOLE.halfOpening)
     } else if ((def.floor ?? 'full') === 'full') {
       floorCells.push(tile.cell)
+      mesh.cell(position)
     }
   }
 
@@ -212,6 +297,7 @@ export function buildCourse(
   return {
     tiles,
     floors: mergeCells(floorCells).map((r) => floorBox(...r)),
+    floorMesh: { vertices: mesh.vertices, indices: mesh.indices },
     holes,
     start,
     cameraYaw,

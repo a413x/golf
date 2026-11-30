@@ -36,6 +36,11 @@ export interface ObstaclePart {
 export interface ObstacleDef {
   /** Неподвижная часть (домик мельницы). */
   base?: ObstaclePart
+  /**
+   * Пока мяч внутри этого бокса (система элемента), препятствие становится полупрозрачным,
+   * чтобы было видно мяч и куда целиться.
+   */
+  seeThrough?: { min: Vec3; max: Vec3 }
   /** Подвижная часть: модель и коллайдеры относительно pivot. */
   moving: ObstaclePart & { pivot: Vec3 }
 }
@@ -55,18 +60,25 @@ const box = (min: Vec3, max: Vec3, rotation?: Vec3): ColliderDef => ({
 })
 
 /**
- * Мельница `structure-windmill`: домик 0,8×0,8 с арочным тоннелем по центру, лопасти перед входом
- * со стороны −z. Тоннель в коллайдерах — прямоугольный: полуширина 0,13, высота 0,16 над полом.
+ * Мельница `structure-windmill`: домик с арочным тоннелем по центру, лопасти перед входом
+ * со стороны −z. Тоннель в коллайдерах — прямоугольный.
+ *
+ * Домик растянут по ширине в `scaleX` раз: в оригинале (0,8 м, тоннель 0,26 м) пройти мельницу
+ * было слишком трудно. Теперь тоннель 0,34 м, а домик 1,04 м ложится краями на бортики дорожки.
  *
  * Лопасти в оригинале висят выше проёма и мяча не задевают, поэтому ось опущена с 0,96 до 0,90:
  * нижний конец лопасти проходит в 5,7 см над полом — мяч (диаметр 10 см) под ним не проскочит.
  * Ниже опускать нельзя: на высоте мяча лопасть тогда заметает почти всю ширину дорожки, прижимает
  * мяч к бортику, и решатель выстреливает его через стенку (obstacle-physics.test.ts). Сейчас на высоте
  * мяча лопасть заходит не дальше ±0,27 от центра: между ней и бортиком всегда остаётся место для мяча.
+ * Лопасти не растягиваются.
  */
+const WINDMILL_SCALE_X = 1.3
 const WINDMILL = {
-  houseHalf: 0.4,
-  tunnelHalf: 0.13,
+  scaleX: WINDMILL_SCALE_X,
+  houseHalfX: 0.4 * WINDMILL_SCALE_X,
+  houseHalfZ: 0.4,
+  tunnelHalf: 0.13 * WINDMILL_SCALE_X,
   tunnelTop: FLOOR_TOP + 0.16,
   houseTop: FLOOR_TOP + 0.95,
   /** Лопасть в GLB: длина от оси 0,773, полуширина 0,104, толщина 0,092. */
@@ -96,15 +108,21 @@ export const OBSTACLE_CATALOG: Readonly<Record<string, ObstacleDef>> = {
         path: model('structure-windmill'),
         exclude: ['blades'],
         position: [0, FLOOR_TOP, 0],
+        scale: [WINDMILL.scaleX, 1, 1],
       },
       colliders: (() => {
-        const { houseHalf: h, tunnelHalf: t, tunnelTop, houseTop } = WINDMILL
+        const { houseHalfX: hx, houseHalfZ: hz, tunnelHalf: t, tunnelTop, houseTop } = WINDMILL
         return [
-          box([-h, FLOOR_TOP, -h], [-t, houseTop, h]),
-          box([t, FLOOR_TOP, -h], [h, houseTop, h]),
-          box([-t, tunnelTop, -h], [t, houseTop, h]),
+          box([-hx, FLOOR_TOP, -hz], [-t, houseTop, hz]),
+          box([t, FLOOR_TOP, -hz], [hx, houseTop, hz]),
+          box([-t, tunnelTop, -hz], [t, houseTop, hz]),
         ]
       })(),
+    },
+    // Мяч в тоннеле или прямо перед ним, под лопастями.
+    seeThrough: {
+      min: [-WINDMILL.houseHalfX, 0, -WINDMILL.houseHalfZ - 0.25],
+      max: [WINDMILL.houseHalfX, WINDMILL.tunnelTop + 0.1, WINDMILL.houseHalfZ],
     },
     moving: {
       pivot: HUB,

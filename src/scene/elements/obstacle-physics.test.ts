@@ -77,6 +77,16 @@ function makeLevelWorld(level: Level) {
 
   const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed())
   for (const f of course.floors) addCollider(world, fixed, f)
+  world.createCollider(
+    surface(
+      RAPIER.ColliderDesc.trimesh(
+        new Float32Array(course.floorMesh.vertices),
+        new Uint32Array(course.floorMesh.indices),
+        RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES,
+      ),
+    ),
+    fixed,
+  )
   for (const h of course.holes) for (const c of h.colliders) addCollider(world, fixed, c)
   for (const t of course.tiles) {
     const body = world.createRigidBody(

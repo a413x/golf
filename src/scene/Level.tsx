@@ -1,5 +1,5 @@
 import { useGLTF } from '@react-three/drei'
-import { CuboidCollider, RigidBody, useRapier } from '@react-three/rapier'
+import { CuboidCollider, RigidBody, TrimeshCollider, useRapier } from '@react-three/rapier'
 import { useMemo } from 'react'
 import type { ColliderDef, SurfaceMaterial } from '../core/colliders'
 import type { Course, PlacedTile } from '../core/course'
@@ -51,6 +51,24 @@ function Collider({ def }: { def: ColliderDef }) {
   )
 }
 
+/** Rapier TriMeshFlags.FIX_INTERNAL_EDGES (включает MERGE_DUPLICATE_VERTICES). */
+const FIX_INTERNAL_EDGES = 144
+
+/** Пол трассы одной сеткой: мяч не цепляется за рёбра на стыках тайлов. */
+function FloorMesh({ course }: { course: Course }) {
+  const surface = useSurface()
+  const args = useMemo(
+    () => [
+      new Float32Array(course.floorMesh.vertices),
+      new Uint32Array(course.floorMesh.indices),
+      // Третий аргумент @react-three/rapier передаёт в ColliderDesc.trimesh как есть.
+      FIX_INTERNAL_EDGES,
+    ],
+    [course],
+  )
+  return <TrimeshCollider args={args as never} {...surface('green')} />
+}
+
 function Tile({ tile }: { tile: PlacedTile }) {
   const def = TILE_CATALOG[tile.type]!
   return (
@@ -71,6 +89,7 @@ export function Level({ course, ball }: { course: Course; ball: BallHandle }) {
   return (
     <>
       <RigidBody type="fixed" colliders={false}>
+        <FloorMesh course={course} />
         {course.floors.map((f, i) => (
           <Collider key={`f${i}`} def={f} />
         ))}

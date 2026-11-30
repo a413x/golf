@@ -6,6 +6,7 @@
  * пошло назад («Заново», загрузка лунки), тело переставляется сразу, без «рывка» со скоростью.
  */
 import { useGLTF } from '@react-three/drei'
+import { useFrame } from '@react-three/fiber'
 import {
   CuboidCollider,
   CylinderCollider,
@@ -15,8 +16,9 @@ import {
   type RapierRigidBody,
 } from '@react-three/rapier'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Vector3, type Material, type Mesh } from 'three'
 import type { ColliderDef, SurfaceMaterial } from '../../core/colliders'
-import { cellCenter, degToRad } from '../../core/course'
+import { cellCenter, degToRad, rotateY } from '../../core/course'
 import { obstaclePose, type Pose } from '../../core/obstacle-motion'
 import { DEBUG_ENABLED } from '../../debug/flag'
 import { usePhysicsConfig } from '../usePhysicsConfig'
@@ -34,10 +36,69 @@ const url = (path: string) => `${base}${path}`
 
 OBSTACLE_MODELS.forEach((m) => useGLTF.preload(url(m)))
 
-function Model({ def }: { def: ObstacleModel }) {
+/** Материалы препятствия, у которых меняется прозрачность. */
+type Materials = Set<Material>
+
+function Model({ def, materials }: { def: ObstacleModel; materials?: Materials }) {
   const { scene } = useGLTF(url(def.path))
-  const object = useMemo(() => buildObstacleObject(scene, def), [scene, def])
+  const object = useMemo(() => {
+    const o = buildObstacleObject(scene, def)
+    if (materials) {
+      // Свои копии материалов: прозрачность не должна задеть другие модели из того же GLB.
+      o.traverse((child) => {
+        const mesh = child as Mesh
+        if (!mesh.isMesh) return
+        const own = Array.isArray(mesh.material)
+          ? mesh.material.map((m) => m.clone())
+          : mesh.material.clone()
+        mesh.material = own
+        for (const m of Array.isArray(own) ? own : [own]) materials.add(m)
+      })
+    }
+    return o
+  }, [scene, def, materials])
   return <primitive object={object} />
+}
+
+/** Прозрачность препятствия, когда мяч внутри: видно мяч и куда целиться. */
+const SEE_THROUGH_OPACITY = 0.25
+const SEE_THROUGH_SHARPNESS = 8
+
+function useSeeThrough(
+  def: ObstacleDef,
+  element: ElementProps<'obstacle'>['element'],
+  ctx: ElementProps<'obstacle'>['ctx'],
+) {
+  const materials = useMemo<Materials>(() => new Set(), [])
+  const state = useMemo(() => ({ opacity: 1, ball: new Vector3() }), [])
+  useFrame((_, dt) => {
+    const box = def.seeThrough
+    const mesh = ctx.ball.mesh.current
+    if (!box || !mesh) return
+    mesh.getWorldPosition(state.ball)
+    const [cx, , cz] = cellCenter(element.cell)
+    const [x, y, z] = rotateY(
+      [state.ball.x - cx, state.ball.y, state.ball.z - cz],
+      -degToRad(element.rot),
+    )
+    const inside =
+      x >= box.min[0] &&
+      x <= box.max[0] &&
+      y >= box.min[1] &&
+      y <= box.max[1] &&
+      z >= box.min[2] &&
+      z <= box.max[2]
+    const target = inside ? SEE_THROUGH_OPACITY : 1
+    state.opacity +=
+      (target - state.opacity) * (1 - Math.exp(-SEE_THROUGH_SHARPNESS * Math.min(dt, 0.1)))
+    const opaque = state.opacity > 0.99
+    for (const m of materials) {
+      m.transparent = !opaque
+      m.depthWrite = opaque
+      m.opacity = opaque ? 1 : state.opacity
+    }
+  })
+  return def.seeThrough ? materials : undefined
 }
 
 /** Поверхность как у бортиков трассы (scene/Level.tsx). */
@@ -83,6 +144,7 @@ function Obstacle({ element, ctx, def }: ElementProps<'obstacle'> & { def: Obsta
   const { pivot } = def.moving
   // Начальная поза нужна только при монтировании, дальше позу ведёт шаг физики.
   const [initial] = useState(() => obstaclePose(element, pivot, ctx.levelTime()))
+  const materials = useSeeThrough(def, element, ctx)
 
   useBeforePhysicsStep(() => {
     const b = body.current
@@ -122,7 +184,7 @@ function Obstacle({ element, ctx, def }: ElementProps<'obstacle'> & { def: Obsta
           position={[...cellCenter(element.cell)]}
           rotation={[0, yaw, 0]}
         >
-          <Model def={def.base.model} />
+          <Model def={def.base.model} materials={materials} />
           {def.base.colliders.map((c, i) => (
             <Collider key={i} def={c} />
           ))}
@@ -135,7 +197,7 @@ function Obstacle({ element, ctx, def }: ElementProps<'obstacle'> & { def: Obsta
         position={[...initial.position]}
         quaternion={[...initial.rotation]}
       >
-        <Model def={def.moving.model} />
+        <Model def={def.moving.model} materials={materials} />
         {def.moving.colliders.map((c, i) => (
           <Collider key={i} def={c} />
         ))}
