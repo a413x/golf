@@ -80,8 +80,6 @@ export function GameUi({ game, course, records }: GameUiProps) {
 
   if (phase === 'final') {
     const next = records.sets[game.setIndex + 1]
-    const unlocked =
-      records.unlockedSetIndex !== null ? records.sets[records.unlockedSetIndex] : undefined
     return (
       <div className={rootClass}>
         <FinalCard
@@ -89,8 +87,8 @@ export function GameUi({ game, course, records }: GameUiProps) {
           holeScores={game.holeScores}
           newRecord={records.newRecord}
           bestRun={records.bestRun}
-          unlockedName={unlocked?.name ?? null}
-          nextSetName={next?.unlocked ? next.name : null}
+          unlockedNumber={records.unlockedSetIndex !== null ? records.unlockedSetIndex + 1 : null}
+          nextSetNumber={next?.unlocked ? game.setIndex + 2 : null}
           onNextSet={() => game.startRun(game.setIndex + 1)}
           onNewRun={() => game.startRun(game.setIndex)}
           onMenu={game.toMenu}

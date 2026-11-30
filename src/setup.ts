@@ -3,7 +3,7 @@
  * Вызывается один раз при старте приложения.
  */
 import { createSoundSystem } from './audio/sound'
-import { DEBUG_ENABLED } from './debug/flag'
+import { EXPOSE_API } from './debug/flag'
 import { gameStore, recordsStore } from './stores/game'
 import { initCameraShake, setShakeReduceMotion } from './scene/effects/camera-shake'
 import { settingsStore } from './stores/settings'
@@ -20,7 +20,7 @@ export function setupGame() {
   initCameraShake()
 
   // Отладка из консоли браузера: window.__golf.game.getState().
-  if (DEBUG_ENABLED)
+  if (EXPOSE_API)
     Object.assign(window, {
       __golf: { game: gameStore, records: recordsStore, settings: settingsStore },
     })

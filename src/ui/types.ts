@@ -11,8 +11,6 @@ export interface CourseHole {
 /** Набор лунок («уровень») для меню. */
 export interface MenuSet {
   id: string
-  name: string
-  description?: string | undefined
   holes: number
   par: number
   unlocked: boolean

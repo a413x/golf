@@ -13,9 +13,11 @@ export const ru = {
     newRun: 'Новая партия',
     restart: 'Заново',
     level: (n: number) => `Уровень ${n}`,
-    holesPar: (holes: number, par: number) => `${holes} лунок · пар ${par}`,
-    locked: (prev: string) => `Откроется после уровня «${prev}»`,
+    holesPar: (holes: number, par: number) => `${holes} ${holesWord(holes)} · пар ${par}`,
+    locked: (prev: number) => `Откроется после уровня ${prev}`,
     completed: 'Пройден',
+    chooseLevel: 'Выбор уровня',
+    record: 'Рекорд',
     settings: 'Настройки',
     about: 'Об игре',
     best: 'Лучший результат',
@@ -97,8 +99,8 @@ export const ru = {
     best: (n: number) => `Рекорд: ${n}`,
     again: 'Ещё раз',
     menu: 'В меню',
-    unlocked: (name: string) => `Открыт уровень «${name}»!`,
-    nextSet: (name: string) => `Уровень «${name}»`,
+    unlocked: (n: number) => `Открыт уровень ${n}!`,
+    nextSet: (n: number) => `Уровень ${n}`,
   },
 
   /** Термины относительно пара (F-23). */
@@ -119,6 +121,15 @@ export const ru = {
 export type Strings = typeof ru
 
 /** «удар / удара / ударов» по правилам русского склонения. */
+/** «лунка / лунки / лунок» по числу. */
+export function holesWord(n: number): string {
+  const d = n % 10
+  const dd = n % 100
+  if (d === 1 && dd !== 11) return 'лунка'
+  if (d >= 2 && d <= 4 && (dd < 12 || dd > 14)) return 'лунки'
+  return 'лунок'
+}
+
 export function strokesWord(n: number): string {
   const mod10 = n % 10
   const mod100 = n % 100

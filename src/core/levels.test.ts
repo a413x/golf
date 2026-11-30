@@ -44,4 +44,15 @@ describe('наборы лунок (уровни)', () => {
     expect(new Set(all).size).toBe(all.length)
     expect(all.length).toBe(levelFiles.length)
   })
+
+  it('у каждого уровня есть превью (npm run previews)', () => {
+    const previews = Object.keys(
+      import.meta.glob('../../public/previews/*.webp', {
+        query: '?url',
+        import: 'default',
+        eager: true,
+      }),
+    ).map((p) => p.split('/').pop())
+    for (const set of sets) expect(previews, set.id).toContain(`${set.id}.webp`)
+  })
 })

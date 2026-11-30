@@ -18,8 +18,6 @@ export const fakeCourse: CourseHole[] = [
 export const fakeSets: MenuSet[] = [
   {
     id: 'easy',
-    name: 'Лёгкий',
-    description: 'Пять лунок, чтобы освоиться.',
     holes: 5,
     par: 16,
     unlocked: true,
@@ -29,8 +27,6 @@ export const fakeSets: MenuSet[] = [
   },
   {
     id: 'hard',
-    name: 'Сложный',
-    description: 'Для тех, кто прошёл первый.',
     holes: 5,
     par: 18,
     unlocked: false,

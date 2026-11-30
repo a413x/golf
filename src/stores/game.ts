@@ -65,8 +65,6 @@ export interface RunResult {
 /** Набор лунок для меню. */
 export interface SetRecord {
   id: string
-  name: string
-  description: string | undefined
   holes: number
   par: number
   unlocked: boolean
@@ -122,8 +120,6 @@ export function createGameStores({ levelSets, storage, emitter }: GameDeps): Gam
   const recordsFrom = (s: SaveV2): Pick<RecordsState, 'sets' | 'bestByLevel'> => ({
     sets: levelSets.map((set, i) => ({
       id: set.id,
-      name: set.name,
-      description: set.description,
       holes: set.levels.length,
       par: runPar(set.levels),
       unlocked: isSetUnlocked(s, setIds, i),

@@ -9,10 +9,10 @@ export interface FinalCardProps {
   holeScores: readonly number[]
   newRecord: boolean
   bestRun: number | null
-  /** Название уровня, который открыла эта партия, или null. */
-  unlockedName?: string | null
-  /** Следующий открытый уровень: кнопка перехода к нему, или null. */
-  nextSetName?: string | null
+  /** Номер уровня (с 1), который открыла эта партия, или null. */
+  unlockedNumber?: number | null
+  /** Номер следующего открытого уровня (с 1): кнопка перехода к нему, или null. */
+  nextSetNumber?: number | null
   onNextSet?(): void
   onNewRun(): void
   onMenu(): void
@@ -24,8 +24,8 @@ export function FinalCard({
   holeScores,
   newRecord,
   bestRun,
-  unlockedName = null,
-  nextSetName = null,
+  unlockedNumber = null,
+  nextSetNumber = null,
   onNextSet,
   onNewRun,
   onMenu,
@@ -36,8 +36,8 @@ export function FinalCard({
   return (
     <Panel title={ru.final.title} wide>
       {newRecord && <div className="ui-badge">{ru.final.newRecord}</div>}
-      {unlockedName && (
-        <div className="ui-badge ui-badge--unlock">{ru.final.unlocked(unlockedName)}</div>
+      {unlockedNumber !== null && (
+        <div className="ui-badge ui-badge--unlock">{ru.final.unlocked(unlockedNumber)}</div>
       )}
       <div className="ui-scorecard-wrap">
         <table className="ui-scorecard">
@@ -89,13 +89,13 @@ export function FinalCard({
         <button className="ui-btn ui-btn--ghost" onClick={onMenu}>
           {ru.final.menu}
         </button>
-        {nextSetName && onNextSet ? (
+        {nextSetNumber !== null && onNextSet ? (
           <>
             <button className="ui-btn" onClick={onNewRun}>
               {ru.final.again}
             </button>
             <button className="ui-btn ui-btn--primary ui-btn--big" onClick={onNextSet}>
-              {ru.final.nextSet(nextSetName)}
+              {ru.final.nextSet(nextSetNumber)}
             </button>
           </>
         ) : (

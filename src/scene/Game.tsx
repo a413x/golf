@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { buildCourse, isInCup, KILL_Y } from '../core/course'
 import type { Vec3 } from '../core/math'
 import { DEFAULT_PHYSICS_CONFIG } from '../core/physics-config'
-import { DEBUG_ENABLED, PHYSICS_DEBUG_DEFAULT } from '../debug/flag'
+import { DEBUG_ENABLED, EXPOSE_API, PHYSICS_DEBUG_DEFAULT } from '../debug/flag'
 import { events } from '../events'
 import { currentLevels, gameStore, useGame } from '../stores/game'
 import { Ball } from './Ball'
@@ -126,7 +126,7 @@ export function Game() {
   usePhaseDriver(ball, course.start)
   useDebugKeys()
   useEffect(() => {
-    if (DEBUG_ENABLED) Object.assign(window, { __golfBall: ball })
+    if (EXPOSE_API) Object.assign(window, { __golfBall: ball })
   }, [ball])
 
   const onStopped = (position: readonly [number, number, number]) => {

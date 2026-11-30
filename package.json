@@ -15,7 +15,8 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
-    "validate-levels": "vitest run levels"
+    "validate-levels": "vitest run levels",
+    "previews": "npm run build && node scripts/previews.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -37,6 +38,7 @@
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.95.0",
+    "playwright": "^1.65.1",
     "prettier": "^3.10.1",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
