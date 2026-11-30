@@ -7,8 +7,22 @@ const FLOOR_BIT = 1 << 1
 const DEFAULT_BIT = 1 << 0
 const ALL = 0xffff
 
+/** Обычные коллайдеры (бортики, препятствия): во всех группах, сталкиваются со всеми. */
+export const DEFAULT_COLLISION_GROUPS = 0xffffffff
+
 /** Коллайдеры пола: состоят только в группе FLOOR, сталкиваются со всеми. */
 export const FLOOR_COLLISION_GROUPS = (FLOOR_BIT << 16) | ALL
 
 /** Запрос проверочного шара CCD: видит всех, кто состоит в обычной группе, то есть всё, кроме пола. */
 export const CCD_PROBE_GROUPS = (DEFAULT_BIT << 16) | DEFAULT_BIT
+
+/**
+ * Группы коллайдера трассы по материалу: бортик — обычные, всё остальное (пол, горки, лунки) — FLOOR.
+ * Всегда число: @react-three/rapier применяет свойство, если ключ есть в props, и
+ * `collisionGroups={undefined}` обнуляет группы — коллайдер перестаёт сталкиваться с чем-либо
+ * (так в игре пропали бортики, а тесты, где группы ставились явно, этого не заметили).
+ * Используется и в Level.tsx, и в тестовых мирах.
+ */
+export function collisionGroupsFor(material: 'green' | 'wall' | undefined): number {
+  return material === 'wall' ? DEFAULT_COLLISION_GROUPS : FLOOR_COLLISION_GROUPS
+}

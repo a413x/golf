@@ -3,7 +3,7 @@ import { CuboidCollider, RigidBody, TrimeshCollider, useRapier } from '@react-th
 import { useMemo } from 'react'
 import type { ColliderDef, SurfaceMaterial } from '../core/colliders'
 import type { Course, PlacedTile } from '../core/course'
-import { FLOOR_COLLISION_GROUPS } from './collision-groups'
+import { collisionGroupsFor, FLOOR_COLLISION_GROUPS } from './collision-groups'
 import { usePhysicsConfig } from './usePhysicsConfig'
 import { HoleDecor } from './HoleDecor'
 import { ALL_MODELS, TILE_CATALOG } from './tiles/catalog'
@@ -49,7 +49,7 @@ function Collider({ def }: { def: ColliderDef }) {
       position={[...def.position]}
       rotation={def.rotation ? [...def.rotation] : undefined}
       {...surface(def.material)}
-      collisionGroups={def.material === 'wall' ? undefined : FLOOR_COLLISION_GROUPS}
+      collisionGroups={collisionGroupsFor(def.material)}
     />
   )
 }

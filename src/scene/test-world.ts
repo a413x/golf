@@ -11,7 +11,7 @@ import { rotateY, type Course } from '../core/course'
 import type { Vec3 } from '../core/math'
 import { DEFAULT_PHYSICS_CONFIG as C } from '../core/physics-config'
 import { createBallCcd } from './ball-ccd'
-import { FLOOR_COLLISION_GROUPS } from './collision-groups'
+import { collisionGroupsFor, FLOOR_COLLISION_GROUPS } from './collision-groups'
 
 export const DT = 1 / 60
 
@@ -40,7 +40,7 @@ function addBox(
     .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
   const wall = def.material === 'wall'
   world.createCollider(
-    withSurface(d, wall).setCollisionGroups(wall ? 0xffffffff : FLOOR_COLLISION_GROUPS),
+    withSurface(d, wall).setCollisionGroups(collisionGroupsFor(def.material)),
     body,
   )
 }
