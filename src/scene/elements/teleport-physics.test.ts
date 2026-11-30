@@ -103,7 +103,7 @@ function makeWorld(level: Level) {
   const step = () => {
     const v = ball.linvel()
     const k = rollingResistanceFactor(v, C.ball.rollingDecel, DT)
-    ball.setLinvel({ x: v.x * k, y: v.y, z: v.z * k }, true)
+    ball.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true)
     const p = v3(ball.translation())
     releaseIgnored(tracker, p)
     tracker.prev = p

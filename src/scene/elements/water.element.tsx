@@ -2,7 +2,8 @@
  * Вода (F-30, architecture §6 «Элементы трасс»): бассейн под уровнем пола и сенсор.
  *
  * Вода стоит в клетках без тайлов (или под тайлами без пола), её поверхность ниже верха пола,
- * поэтому края тайлов выглядят как дорожка над водой. Мяч ловится двумя путями: сенсором
+ * поэтому края тайлов выглядят как дорожка над водой. Рисуется вся вода уровня одним объектом
+ * (WaterBody) — без швов между зонами; под тайлами с неполным полом рядом с водой — тоже вода. Мяч ловится двумя путями: сенсором
  * от поверхности до глубины ниже аута и проверкой пути мяча каждым шагом физики (core/water.ts).
  * Что бы ни сработало первым, сцена получает ballLost('water') один раз: остальное отсекает фаза.
  */
@@ -14,16 +15,29 @@ import {
   useBeforePhysicsStep,
 } from '@react-three/rapier'
 import { useEffect, useMemo, useRef } from 'react'
-import { CanvasTexture, PlaneGeometry, RepeatWrapping, SRGBColorSpace, type Texture } from 'three'
+import {
+  BufferGeometry,
+  CanvasTexture,
+  DoubleSide,
+  Float32BufferAttribute,
+  RepeatWrapping,
+  SRGBColorSpace,
+  type Texture,
+} from 'three'
 import type { Vec3 } from '../../core/math'
 import { getPhysicsConfig } from '../../core/physics-config'
+import { TILE_SIZE } from '../../core/course'
+import type { Water } from '../../core/elements/water'
+import type { Cell } from '../../core/math'
 import {
   ballPathHitsWater,
   WATER_SURFACE_Y,
   WATER_VISUAL_DEPTH,
-  waterBounds,
+  waterOuterEdges,
   waterSensor,
+  waterVisualCells,
 } from '../../core/water'
+import { TILE_CATALOG } from '../tiles/catalog'
 import { gameStore } from '../../stores/game'
 import type { ElementModule, ElementProps } from './types'
 
@@ -91,25 +105,114 @@ function getRippleTexture(): Texture {
   return texture
 }
 
-function Waves({ width, depth }: { width: number; depth: number }) {
-  const map = useMemo(() => {
-    const t = getRippleTexture().clone()
-    t.repeat.set(width / RIPPLE_TILE_M, depth / RIPPLE_TILE_M)
-    t.needsUpdate = true
-    return t
-  }, [width, depth])
-  const geometry = useMemo(() => {
-    const sx = Math.max(1, Math.round(width * SEGMENTS_PER_M))
-    const sz = Math.max(1, Math.round(depth * SEGMENTS_PER_M))
-    return new PlaneGeometry(width, depth, sx, sz)
-  }, [width, depth])
+/** Высота волны в точке (x, z) мира: две косые волны, рябь без явного направления. */
+function waveHeight(x: number, z: number, time: number): number {
+  const t = time * WAVE_SPEED
+  const k = (2 * Math.PI) / WAVE_LEN
+  return (Math.sin(x * k + t) * 0.6 + Math.sin((x * 0.4 + z) * k * 0.8 - t * 1.3) * 0.4) * WAVE_AMP
+}
+
+/** Геометрия воды из набора клеток: поверхность сеткой и толща с боковыми стенками по внешнему краю. */
+function buildWaterGeometry(cells: readonly Cell[]) {
+  const half = TILE_SIZE / 2
+  const n = SEGMENTS_PER_M * TILE_SIZE
+  const step = TILE_SIZE / n
+
+  // Поверхность: общие вершины на границах клеток, координаты и UV — мировые, поэтому сетка,
+  // волны и текстура непрерывны через всю воду.
+  const pos: number[] = []
+  const uv: number[] = []
+  const index: number[] = []
+  const ids = new Map<string, number>()
+  const vertex = (x: number, z: number) => {
+    const key = `${x.toFixed(4)},${z.toFixed(4)}`
+    let id = ids.get(key)
+    if (id === undefined) {
+      id = pos.length / 3
+      pos.push(x, 0, z)
+      uv.push(x / RIPPLE_TILE_M, -z / RIPPLE_TILE_M)
+      ids.set(key, id)
+    }
+    return id
+  }
+  for (const [cx, cz] of cells) {
+    const x0 = cx * TILE_SIZE - half
+    const z0 = cz * TILE_SIZE - half
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const a = vertex(x0 + i * step, z0 + j * step)
+        const b = vertex(x0 + (i + 1) * step, z0 + j * step)
+        const c = vertex(x0 + i * step, z0 + (j + 1) * step)
+        const d = vertex(x0 + (i + 1) * step, z0 + (j + 1) * step)
+        // Нормаль вверх.
+        index.push(a, c, b, b, c, d)
+      }
+  }
+  const surface = new BufferGeometry()
+  surface.setAttribute('position', new Float32BufferAttribute(pos, 3))
+  surface.setAttribute('uv', new Float32BufferAttribute(uv, 2))
+  surface.setIndex(index)
+  surface.computeVertexNormals()
+
+  // Толща: дно под каждой клеткой и стенки только там, где соседней клетки воды нет.
+  const body: number[] = []
+  const quad = (p: number[][]) =>
+    body.push(...p[0]!, ...p[1]!, ...p[2]!, ...p[0]!, ...p[2]!, ...p[3]!)
+  const bottom = -WATER_VISUAL_DEPTH
+  for (const [cx, cz] of cells) {
+    const x0 = cx * TILE_SIZE - half
+    const x1 = x0 + TILE_SIZE
+    const z0 = cz * TILE_SIZE - half
+    const z1 = z0 + TILE_SIZE
+    quad([
+      [x0, bottom, z0],
+      [x1, bottom, z0],
+      [x1, bottom, z1],
+      [x0, bottom, z1],
+    ])
+  }
+  for (const { cell, side } of waterOuterEdges(cells)) {
+    const x0 = cell[0] * TILE_SIZE - half
+    const x1 = x0 + TILE_SIZE
+    const z0 = cell[1] * TILE_SIZE - half
+    const z1 = z0 + TILE_SIZE
+    const [ax, az, bx, bz] =
+      side === 'x+'
+        ? [x1, z0, x1, z1]
+        : side === 'x-'
+          ? [x0, z0, x0, z1]
+          : side === 'z+'
+            ? [x0, z1, x1, z1]
+            : [x0, z0, x1, z0]
+    quad([
+      [ax, 0, az],
+      [bx, 0, bz],
+      [bx, bottom, bz],
+      [ax, bottom, az],
+    ])
+  }
+  const volume = new BufferGeometry()
+  volume.setAttribute('position', new Float32BufferAttribute(body, 3))
+  volume.computeVertexNormals()
+  return { surface, volume }
+}
+
+/**
+ * Вся вода уровня одним объектом: поверхность с волнами и толща. Раньше каждая зона из JSON
+ * рисовалась своим бассейном, и на стыках зон были видны их внутренние стенки.
+ */
+function WaterBody({ cells }: { cells: readonly Cell[] }) {
+  const map = useMemo(() => getRippleTexture().clone(), [])
+  const { surface, volume } = useMemo(() => buildWaterGeometry(cells), [cells])
+  const base = useMemo(() => Float32Array.from(surface.attributes.position!.array), [surface])
 
   useEffect(
     () => () => {
       map.dispose()
-      geometry.dispose()
+      surface.dispose()
+      volume.dispose()
     },
-    [map, geometry],
+    [map, surface, volume],
   )
 
   useFrame(({ clock }) => {
@@ -118,33 +221,50 @@ function Waves({ width, depth }: { width: number; depth: number }) {
       (time * RIPPLE_DRIFT) / RIPPLE_TILE_M,
       (Math.sin(time * 0.3) * 0.05) / RIPPLE_TILE_M,
     )
-    const pos = geometry.attributes.position!
-    const t = clock.elapsedTime * WAVE_SPEED
-    const k = (2 * Math.PI) / WAVE_LEN
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i)
-      const y = pos.getY(i)
-      // Две косые волны: рябь без явного направления.
-      const h = Math.sin(x * k + t) * 0.6 + Math.sin((x * 0.4 - y) * k * 0.8 - t * 1.3) * 0.4
-      pos.setZ(i, h * WAVE_AMP)
-    }
+    const pos = surface.attributes.position!
+    for (let i = 0; i < pos.count; i++)
+      pos.setY(i, waveHeight(base[i * 3]!, base[i * 3 + 2]!, time))
     pos.needsUpdate = true
-    geometry.computeVertexNormals()
+    surface.computeVertexNormals()
   })
 
   return (
-    <mesh geometry={geometry} rotation-x={-Math.PI / 2} receiveShadow>
-      <meshStandardMaterial map={map} transparent opacity={0.85} roughness={0.12} metalness={0.1} />
-    </mesh>
+    <group position-y={WATER_SURFACE_Y}>
+      <mesh geometry={surface} receiveShadow>
+        <meshStandardMaterial
+          map={map}
+          transparent
+          opacity={0.85}
+          roughness={0.12}
+          metalness={0.1}
+        />
+      </mesh>
+      <mesh geometry={volume} position-y={-0.002}>
+        <meshStandardMaterial
+          color={DEEP_COLOR}
+          transparent
+          opacity={0.85}
+          roughness={0.6}
+          depthWrite={false}
+          side={DoubleSide}
+        />
+      </mesh>
+    </group>
   )
 }
 
 function WaterZone({ element, ctx }: ElementProps<'water'>) {
   const sensor = useMemo(() => waterSensor(element), [element])
-  const bounds = useMemo(() => waterBounds(element), [element])
-  const width = bounds.maxX - bounds.minX
-  const depth = bounds.maxZ - bounds.minZ
-  const center: Vec3 = [(bounds.minX + bounds.maxX) / 2, 0, (bounds.minZ + bounds.maxZ) / 2]
+  // Воду уровня целиком рисует первая зона; остальные — только сенсоры и проверки.
+  const cells = useMemo(() => {
+    const waters = ctx.level.elements.filter((e): e is Water => e.kind === 'water')
+    if (waters[0] !== element) return null
+    const tiles = ctx.course.tiles.map((t) => ({
+      cell: t.cell,
+      partialFloor: !!TILE_CATALOG[t.type]?.partialFloor,
+    }))
+    return waterVisualCells(waters, tiles)
+  }, [element, ctx.level, ctx.course])
   /** Мяч утонул именно в этой воде: пока идёт аут, он медленно погружается. */
   const sunk = useRef(false)
   const prev = useRef<Vec3 | null>(null)
@@ -198,20 +318,7 @@ function WaterZone({ element, ctx }: ElementProps<'water'>) {
           }}
         />
       </RigidBody>
-      <group position={[center[0], WATER_SURFACE_Y, center[2]]}>
-        <Waves width={width} depth={depth} />
-        {/* Толща воды: стенки и дно бассейна видны сквозь поверхность и сбоку. */}
-        <mesh position={[0, -WATER_VISUAL_DEPTH / 2 - 0.002, 0]}>
-          <boxGeometry args={[width - 0.002, WATER_VISUAL_DEPTH, depth - 0.002]} />
-          <meshStandardMaterial
-            color={DEEP_COLOR}
-            transparent
-            opacity={0.85}
-            roughness={0.6}
-            depthWrite={false}
-          />
-        </mesh>
-      </group>
+      {cells && <WaterBody cells={cells} />}
     </>
   )
 }

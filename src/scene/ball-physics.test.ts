@@ -69,7 +69,7 @@ function simulate(power: number, withWall = false) {
     ray.origin = body.translation()
     if (world.castRay(ray, C.ball.radius + 0.02, true, undefined, undefined, undefined, body)) {
       const k = rollingResistanceFactor(v, C.ball.rollingDecel, DT)
-      body.setLinvel({ x: v.x * k, y: v.y, z: v.z * k }, true)
+      body.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true)
       const w = body.angvel()
       body.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true)
     }

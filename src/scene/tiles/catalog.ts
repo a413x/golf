@@ -70,6 +70,50 @@ function tallWalls(defs: ColliderDef[], top: number): ColliderDef[] {
   })
 }
 
+/**
+ * Невидимый «потолок» над горкой и приподнятой площадкой. Мяч держит скорость на подъёме и на
+ * большой скорости отрывается на выпуклом верху горки: без потолка сильный удар улетал за трассу.
+ * Низ потолка на LID_GAP над полом: мяч (диаметр 0,1) может чуть подскочить на гребне, но не улететь.
+ * Толстый, чтобы быстрый мяч не проскочил его за шаг; материал пола — не упругий.
+ */
+export const LID_GAP = 0.16
+const LID_T = 0.3
+const LID_WIDTH = 0.8
+
+/** Потолок над горкой: наклонные боксы над каждым отрезком профиля, на LID_GAP над полом. */
+function slopeLid(profile: readonly SlopePoint[]): ColliderDef[] {
+  const boxes: ColliderDef[] = []
+  const off = LID_GAP + LID_T / 2
+  for (let i = 1; i < profile.length; i++) {
+    const [z0, y0] = profile[i - 1]!
+    const [z1, y1] = profile[i]!
+    const len = Math.hypot(z1 - z0, y1 - y0)
+    if (len < 1e-6) continue
+    const angle = Math.atan2(y1 - y0, z1 - z0)
+    // Нормаль к склону вверх: (0, cos, −sin); центр потолка — над серединой отрезка.
+    boxes.push({
+      shape: 'box',
+      size: [LID_WIDTH, LID_T, len + 0.01],
+      position: [
+        0,
+        FLOOR_TOP + (y0 + y1) / 2 + off * Math.cos(angle),
+        (z0 + z1) / 2 - off * Math.sin(angle),
+      ],
+      rotation: [-angle, 0, 0],
+      material: 'green',
+    })
+  }
+  return boxes
+}
+
+/** Потолок над ровным приподнятым тайлом. */
+const flatLid = (): ColliderDef => ({
+  shape: 'box',
+  size: [LID_WIDTH, LID_T, 1],
+  position: [0, FLOOR_TOP + LID_GAP + LID_T / 2, 0],
+  material: 'green',
+})
+
 const model = (name: string) => `models/kenney/${name}.glb`
 const HOLE_CENTER = { position: [0, FLOOR_TOP, 0] as const }
 
@@ -142,6 +186,7 @@ export const TILE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
    */
   'skew-corner': {
     model: model('skew-corner'),
+    partialFloor: true,
     colliders: [
       {
         shape: 'box',
@@ -164,27 +209,36 @@ export const TILE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   /** Лунка с полукруглым торцом со стороны +z. */
   'hole-round': {
     model: model('hole-round'),
+    partialFloor: true,
     colliders: [wallX(-1, -0.5, 0), wallX(1, -0.5, 0), ...roundEnd()],
     hole: HOLE_CENTER,
   },
   'hole-open': { model: model('hole-open'), colliders: [], hole: HOLE_CENTER },
 
   /** Горка: подъём на RAISED вдоль +z, дальше — приподнятые тайлы. Вниз — rot 180. */
-  ramp: { model: model('ramp'), colliders: slopeWalls(RAMP_PROFILE), slope: RAMP_PROFILE },
+  ramp: {
+    model: model('ramp'),
+    colliders: [...slopeWalls(RAMP_PROFILE), ...slopeLid(RAMP_PROFILE)],
+    slope: RAMP_PROFILE,
+  },
   // Приподнятые тайлы: обычная модель Kenney на высоте RAISED, без опор (плейтест 2026-11-30).
   'straight-raised': {
     model: model('straight'),
-    colliders: tallWalls([wallX(-1), wallX(1)], RAISED_WALL_TOP),
+    colliders: [...tallWalls([wallX(-1), wallX(1)], RAISED_WALL_TOP), flatLid()],
     elevation: RAISED,
   },
   'corner-raised': {
     model: model('corner'),
-    colliders: tallWalls([wallX(1), wallZ(1)], RAISED_WALL_TOP),
+    colliders: [...tallWalls([wallX(1), wallZ(1)], RAISED_WALL_TOP), flatLid()],
     elevation: RAISED,
   },
   'hole-round-raised': {
     model: model('hole-round'),
-    colliders: tallWalls([wallX(-1, -0.5, 0), wallX(1, -0.5, 0), ...roundEnd()], RAISED_WALL_TOP),
+    partialFloor: true,
+    colliders: [
+      ...tallWalls([wallX(-1, -0.5, 0), wallX(1, -0.5, 0), ...roundEnd()], RAISED_WALL_TOP),
+      flatLid(),
+    ],
     hole: HOLE_CENTER,
     elevation: RAISED,
   },

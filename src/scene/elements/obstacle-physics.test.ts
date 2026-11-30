@@ -156,7 +156,7 @@ function makeLevelWorld(level: Level) {
     ray.origin = ball.translation()
     if (world.castRay(ray, R + 0.02, true, undefined, undefined, undefined, ball)) {
       const k = rollingResistanceFactor(v, C.ball.rollingDecel, DT)
-      ball.setLinvel({ x: v.x * k, y: v.y, z: v.z * k }, true)
+      ball.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true)
       const w = ball.angvel()
       ball.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true)
     }

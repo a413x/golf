@@ -16,6 +16,7 @@ import { levelFiles } from '../core/levels'
 import type { Vec3 } from '../core/math'
 import { DEFAULT_PHYSICS_CONFIG as C } from '../core/physics-config'
 import { createBallCcd } from './ball-ccd'
+import { FLOOR_COLLISION_GROUPS } from './collision-groups'
 import { TILE_CATALOG } from './tiles/catalog'
 
 const DT = 1 / 60
@@ -50,7 +51,11 @@ function addBox(
   const d = RAPIER.ColliderDesc.cuboid(def.size[0] / 2, def.size[1] / 2, def.size[2] / 2)
     .setTranslation(at[0] + x, at[1] + y, at[2] + z)
     .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
-  world.createCollider(withSurface(d, def.material === 'wall'), body)
+  const wall = def.material === 'wall'
+  world.createCollider(
+    withSurface(d, wall).setCollisionGroups(wall ? 0xffffffff : FLOOR_COLLISION_GROUPS),
+    body,
+  )
 }
 
 function makeWorld(course: Course) {
@@ -62,7 +67,7 @@ function makeWorld(course: Course) {
     new Uint32Array(course.floorMesh.indices),
     RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES,
   )
-  world.createCollider(withSurface(mesh, false), fixed)
+  world.createCollider(withSurface(mesh, false).setCollisionGroups(FLOOR_COLLISION_GROUPS), fixed)
   for (const f of course.floors) addBox(world, fixed, f, [0, 0, 0], 0)
   for (const h of course.holes) for (const c of h.colliders) addBox(world, fixed, c, [0, 0, 0], 0)
   for (const t of course.tiles)
@@ -106,7 +111,7 @@ function maxLift(course: Course, speed: number) {
   for (let i = 0; i < 600; i++) {
     const v = ball.linvel()
     const k = rollingResistanceFactor(v, C.ball.rollingDecel, DT)
-    ball.setLinvel({ x: v.x * k, y: v.y, z: v.z * k }, true)
+    ball.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true)
     step()
     const p = ball.translation()
     const u = ball.linvel()
@@ -145,7 +150,7 @@ function stepLengths(course: Course, speed: number, steps = 25) {
   for (let i = 0; i < steps; i++) {
     const v = ball.linvel()
     const k = rollingResistanceFactor(v, C.ball.rollingDecel, DT)
-    ball.setLinvel({ x: v.x * k, y: v.y, z: v.z * k }, true)
+    ball.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true)
     step()
     const z = ball.translation().z
     out.push(z - prev)

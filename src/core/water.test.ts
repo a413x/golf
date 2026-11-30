@@ -11,7 +11,9 @@ import {
   waterBounds,
   waterCells,
   waterRect,
+  waterOuterEdges,
   waterSensor,
+  waterVisualCells,
 } from './water'
 
 const R = 0.05
@@ -109,5 +111,33 @@ describe('validateWater', () => {
     const big = validateWater(level([{ kind: 'water', from: [1, -20], to: [3, 20] }]), catalog)
     expect(big.some((p) => p.includes('клеток'))).toBe(true)
     expect(big.some((p) => p.includes('за пределы'))).toBe(true)
+  })
+})
+
+describe('waterVisualCells и waterOuterEdges', () => {
+  const waters = [
+    { from: [1, 0], to: [1, 2] },
+    { from: [2, 0], to: [2, 0] },
+  ] as const
+
+  it('объединяет зоны и добавляет соседние тайлы с неполным полом', () => {
+    const cells = waterVisualCells(waters as never, [
+      { cell: [0, 1], partialFloor: true }, // рядом с водой
+      { cell: [0, 5], partialFloor: true }, // далеко
+      { cell: [0, 0], partialFloor: false }, // полный пол
+    ])
+    const keys = cells.map(([x, z]) => `${x},${z}`).sort()
+    expect(keys).toEqual(['0,1', '1,0', '1,1', '1,2', '2,0'])
+  })
+
+  it('стенки только на внешнем крае: между соседними клетками стенок нет', () => {
+    const edges = waterOuterEdges([
+      [0, 0],
+      [1, 0],
+    ])
+    // Два квадрата в ряд: 6 внешних сторон, общая сторона не считается.
+    expect(edges).toHaveLength(6)
+    expect(edges.some((e) => e.cell[0] === 0 && e.side === 'x+')).toBe(false)
+    expect(edges.some((e) => e.cell[0] === 1 && e.side === 'x-')).toBe(false)
   })
 })

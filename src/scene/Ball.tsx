@@ -67,7 +67,7 @@ export function Ball({ handle, start, killY, onStopped, onOut }: BallProps) {
     if (!hit) return
     const k = rollingResistanceFactor(v, cfg.rollingDecel, world.timestep)
     if (k === 1) return
-    body.setLinvel({ x: v.x * k, y: v.y, z: v.z * k }, true)
+    body.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true)
     const w = body.angvel()
     body.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true)
   })

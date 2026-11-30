@@ -10,12 +10,14 @@ export interface XYZ {
 }
 
 /**
- * Сопротивление качению: уменьшает горизонтальную скорость на decel·dt, не ниже нуля.
+ * Сопротивление качению: уменьшает скорость (вдоль её направления) на decel·dt, не ниже нуля.
  * Угловую скорость масштабируем тем же множителем, чтобы мяч продолжал катиться без проскальзывания.
  * Возвращает множитель (1 — без изменений).
  */
 export function rollingResistanceFactor(linvel: XYZ, decel: number, dt: number): number {
-  const speed = Math.hypot(linvel.x, linvel.z)
+  // Полная скорость, а не горизонтальная: на горке скорость направлена вдоль склона, и если
+  // уменьшать только x и z, вектор задирается круче склона — мяч подпрыгивал и тормозил.
+  const speed = Math.hypot(linvel.x, linvel.y, linvel.z)
   if (speed <= 1e-6 || decel <= 0) return 1
   return Math.max(speed - decel * dt, 0) / speed
 }

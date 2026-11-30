@@ -169,3 +169,48 @@ export function validateWater(
   })
   return problems
 }
+
+const cellKey = (x: number, z: number) => `${x},${z}`
+
+/**
+ * Клетки, где рисуется вода уровня: все клетки зон воды и клетки тайлов с неполным полом
+ * (`partialFloor`), которые граничат с водой (в том числе по диагонали). Только для отрисовки:
+ * сенсоры и проверки по-прежнему по зонам из JSON.
+ */
+export function waterVisualCells(
+  waters: readonly Pick<Water, 'from' | 'to'>[],
+  tiles: readonly { cell: Cell; partialFloor: boolean }[],
+): Cell[] {
+  const set = new Map<string, Cell>()
+  for (const w of waters) for (const c of waterCells(w)) set.set(cellKey(c[0], c[1]), c)
+  const isWater = (x: number, z: number) => set.has(cellKey(x, z))
+  const extra: Cell[] = []
+  for (const t of tiles) {
+    if (!t.partialFloor) continue
+    const [x, z] = t.cell
+    let near = false
+    for (let dz = -1; dz <= 1 && !near; dz++)
+      for (let dx = -1; dx <= 1 && !near; dx++)
+        if ((dx || dz) && isWater(x + dx, z + dz)) near = true
+    if (near) extra.push(t.cell)
+  }
+  for (const c of extra) set.set(cellKey(c[0], c[1]), c)
+  return [...set.values()]
+}
+
+/** Стороны клеток на внешней границе набора: там у толщи воды боковая стенка. */
+export function waterOuterEdges(cells: readonly Cell[]): {
+  cell: Cell
+  side: 'x+' | 'x-' | 'z+' | 'z-'
+}[] {
+  const set = new Set(cells.map(([x, z]) => cellKey(x, z)))
+  const out: { cell: Cell; side: 'x+' | 'x-' | 'z+' | 'z-' }[] = []
+  for (const c of cells) {
+    const [x, z] = c
+    if (!set.has(cellKey(x + 1, z))) out.push({ cell: c, side: 'x+' })
+    if (!set.has(cellKey(x - 1, z))) out.push({ cell: c, side: 'x-' })
+    if (!set.has(cellKey(x, z + 1))) out.push({ cell: c, side: 'z+' })
+    if (!set.has(cellKey(x, z - 1))) out.push({ cell: c, side: 'z-' })
+  }
+  return out
+}

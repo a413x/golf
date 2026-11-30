@@ -57,6 +57,11 @@ export interface CourseTileDef extends TileDef {
    * поэтому стыки с ровными соседями без ступенек. С hole и floor: 'none' не сочетается.
    */
   slope?: readonly SlopePoint[]
+  /**
+   * Пол модели закрывает клетку не целиком (срезанный угол, скруглённый торец). Если такой тайл
+   * граничит с водой, вода рисуется и под ним — в вырезах модели видна вода, а не пустота.
+   */
+  partialFloor?: boolean
 }
 
 export interface PlacedTile {
