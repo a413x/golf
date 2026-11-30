@@ -38,19 +38,45 @@ export const KILL_Y = -1
 
 export type Box = Extract<ColliderDef, { shape: 'box' }>
 
+/** Точка профиля горки: [z, подъём пола над FLOOR_TOP] в локальных координатах тайла. */
+export type SlopePoint = readonly [z: number, rise: number]
+
+/**
+ * Тайл каталога для сборки трассы: контракт TileDef плюс рельеф. Поля рельефа читает только
+ * эта сборка, поэтому контракт не меняется: каталог без них — обычный набор TileDef.
+ */
+export interface CourseTileDef extends TileDef {
+  /**
+   * Подъём тайла над землёй, м: основание, пол, бортики и лунка выше на эту величину
+   * (приподнятые тайлы стоят на опорах). По умолчанию 0.
+   */
+  elevation?: number
+  /**
+   * Горка: пол поднимается вдоль локальной z по профилю (точки по возрастанию z от −0,5 до 0,5,
+   * подъём на краях — 0 и высота горки). Пол горки входит в общую сетку floorMesh,
+   * поэтому стыки с ровными соседями без ступенек. С hole и floor: 'none' не сочетается.
+   */
+  slope?: readonly SlopePoint[]
+}
+
 export interface PlacedTile {
   type: string
   cell: Cell
-  /** Центр клетки на уровне основания тайла. */
+  /** Центр клетки на уровне основания тайла (y — подъём тайла, elevation). */
   position: Vec3
   /** Поворот вокруг вертикали, рад. */
   yaw: number
-  /** Коллайдеры в локальных координатах тайла (рендерятся внутри группы с position и yaw). */
+  /**
+   * Коллайдеры в локальных координатах тайла (рендерятся внутри группы с position и yaw).
+   * У горки сюда же добавлены наклонные боксы-страховка под её полом.
+   */
   colliders: ColliderDef[]
+  /** Профиль пола горки, если тайл — горка. */
+  slope?: readonly SlopePoint[]
 }
 
 export interface PlacedHole {
-  /** Центр лунки на поверхности пола, мировые координаты. */
+  /** Центр лунки на поверхности пола, мировые координаты (y — верх пола клетки). */
   position: Vec3
   /** Пол вокруг проёма и стакан, мировые координаты (лунка не поворачивается). */
   colliders: Box[]
@@ -121,7 +147,7 @@ export function mergeCells(cells: readonly Cell[]): [number, number, number, num
   return rects
 }
 
-function floorBox(x0: number, z0: number, x1: number, z1: number): Box {
+function floorBox(x0: number, z0: number, x1: number, z1: number, elevation = 0): Box {
   const half = TILE_SIZE / 2
   const minX = x0 * TILE_SIZE - half
   const maxX = x1 * TILE_SIZE + half
@@ -130,10 +156,61 @@ function floorBox(x0: number, z0: number, x1: number, z1: number): Box {
   return {
     shape: 'box',
     size: [maxX - minX, FLOOR_THICKNESS, maxZ - minZ],
-    position: [(minX + maxX) / 2, FLOOR_TOP - FLOOR_SINK - FLOOR_THICKNESS / 2, (minZ + maxZ) / 2],
+    position: [
+      (minX + maxX) / 2,
+      elevation + FLOOR_TOP - FLOOR_SINK - FLOOR_THICKNESS / 2,
+      (minZ + maxZ) / 2,
+    ],
     material: 'green',
   }
 }
+
+/** Подъём пола горки над FLOOR_TOP в точке локальной z (линейно между точками профиля). */
+export function slopeRise(profile: readonly SlopePoint[], z: number): number {
+  const first = profile[0]!
+  if (z <= first[0]) return first[1]
+  for (let i = 1; i < profile.length; i++) {
+    const [z1, y1] = profile[i]!
+    if (z <= z1) {
+      const [z0, y0] = profile[i - 1]!
+      return z1 === z0 ? y1 : y0 + ((y1 - y0) * (z - z0)) / (z1 - z0)
+    }
+  }
+  return profile[profile.length - 1]![1]
+}
+
+/**
+ * Страховка под полом горки: по наклонному боксу на каждый отрезок профиля, опущенному
+ * на FLOOR_SINK под сетку, как боксы ровного пола. Локальные координаты тайла.
+ */
+export function slopeSafetyBoxes(profile: readonly SlopePoint[]): Box[] {
+  const boxes: Box[] = []
+  for (let i = 1; i < profile.length; i++) {
+    const [z0, y0] = profile[i - 1]!
+    const [z1, y1] = profile[i]!
+    const len = Math.hypot(z1 - z0, y1 - y0)
+    if (len < 1e-6) continue
+    const angle = Math.atan2(y1 - y0, z1 - z0)
+    // Нормаль верхней грани наклонного бокса: (0, cos, −sin); центр — под серединой отрезка.
+    const depth = FLOOR_SINK + FLOOR_THICKNESS / 2
+    boxes.push({
+      shape: 'box',
+      // Чуть длиннее отрезка: соседние боксы перекрываются, щелей на изломах нет.
+      size: [TILE_SIZE, FLOOR_THICKNESS, len + 0.01],
+      position: [
+        0,
+        FLOOR_TOP + (y0 + y1) / 2 - depth * Math.cos(angle),
+        (z0 + z1) / 2 + depth * Math.sin(angle),
+      ],
+      // rotation.x = −angle поднимает +z бокса вверх (как Euler в three).
+      rotation: [-angle, 0, 0],
+      material: 'green',
+    })
+  }
+  return boxes
+}
+
+type P3 = readonly [x: number, y: number, z: number]
 
 /** Сборщик сетки пола: общие вершины по координатам, треугольники нормалью вверх. */
 class FloorMeshBuilder {
@@ -141,53 +218,70 @@ class FloorMeshBuilder {
   readonly indices: number[] = []
   private readonly index = new Map<string, number>()
 
-  private vertex(x: number, z: number): number {
-    const k = `${x.toFixed(5)},${z.toFixed(5)}`
+  private vertex([x, y, z]: P3): number {
+    const k = `${x.toFixed(5)},${y.toFixed(5)},${z.toFixed(5)}`
     let i = this.index.get(k)
     if (i === undefined) {
       i = this.vertices.length / 3
-      this.vertices.push(x, FLOOR_TOP, z)
+      this.vertices.push(x, y, z)
       this.index.set(k, i)
     }
     return i
   }
 
-  /** Треугольник с нормалью +y независимо от порядка точек. */
-  triangle(a: [number, number], b: [number, number], c: [number, number]) {
-    const up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1])
+  /** Треугольник с нормалью вверх независимо от порядка точек (по проекции на xz). */
+  triangle(a: P3, b: P3, c: P3) {
+    const up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])
     const [p, q] = up > 0 ? [b, c] : [c, b]
-    this.indices.push(this.vertex(...a), this.vertex(...p), this.vertex(...q))
+    this.indices.push(this.vertex(a), this.vertex(p), this.vertex(q))
   }
 
   /** Четырёхугольник по углам в порядке обхода. */
-  quad(a: [number, number], b: [number, number], c: [number, number], d: [number, number]) {
+  quad(a: P3, b: P3, c: P3, d: P3) {
     this.triangle(a, b, c)
     this.triangle(a, c, d)
   }
 
-  /** Целая клетка: два треугольника на углах клетки, общих с соседями. */
-  cell([cx, , cz]: Vec3) {
+  /** Целая ровная клетка на высоте y: два треугольника на углах клетки, общих с соседями. */
+  cell([cx, , cz]: Vec3, y: number) {
     const h = TILE_SIZE / 2
-    this.quad([cx - h, cz - h], [cx + h, cz - h], [cx + h, cz + h], [cx - h, cz + h])
+    this.quad([cx - h, y, cz - h], [cx + h, y, cz - h], [cx + h, y, cz + h], [cx - h, y, cz + h])
+  }
+
+  /**
+   * Клетка горки: полосы поперёк профиля. На краях клетки вершины только в углах, поэтому
+   * с ровными соседями на тех же высотах нет Т-стыков.
+   */
+  slope([cx, , cz]: Vec3, yaw: number, y: number, profile: readonly SlopePoint[]) {
+    const h = TILE_SIZE / 2
+    const at = (x: number, [z, rise]: SlopePoint): P3 => {
+      const [lx, , lz] = rotateY([x, 0, z], yaw)
+      return [cx + lx, y + rise, cz + lz]
+    }
+    for (let i = 1; i < profile.length; i++) {
+      const p0 = profile[i - 1]!
+      const p1 = profile[i]!
+      this.quad(at(-h, p0), at(h, p0), at(h, p1), at(-h, p1))
+    }
   }
 
   /**
    * Клетка с квадратным проёмом: кольцо из 8 треугольников между углами клетки и углами
    * проёма. Новых вершин на сторонах клетки нет, поэтому с соседями нет Т-стыков.
    */
-  cellWithOpening([cx, , cz]: Vec3, [hx, , hz]: Vec3, a: number) {
+  cellWithOpening([cx, , cz]: Vec3, [hx, , hz]: Vec3, a: number, y: number) {
     const h = TILE_SIZE / 2
-    const outer: [number, number][] = [
-      [cx - h, cz - h],
-      [cx + h, cz - h],
-      [cx + h, cz + h],
-      [cx - h, cz + h],
+    const outer: P3[] = [
+      [cx - h, y, cz - h],
+      [cx + h, y, cz - h],
+      [cx + h, y, cz + h],
+      [cx - h, y, cz + h],
     ]
-    const inner: [number, number][] = [
-      [hx - a, hz - a],
-      [hx + a, hz - a],
-      [hx + a, hz + a],
-      [hx - a, hz + a],
+    const inner: P3[] = [
+      [hx - a, y, hz - a],
+      [hx + a, y, hz - a],
+      [hx + a, y, hz + a],
+      [hx - a, y, hz + a],
     ]
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4
@@ -196,12 +290,17 @@ class FloorMeshBuilder {
   }
 }
 
-/** Пол клетки с квадратным проёмом вокруг center и стакан под ним. */
+/**
+ * Пол клетки с квадратным проёмом вокруг center и стакан под ним. Клетка и лунка подняты
+ * на cellPos[1] (подъём тайла).
+ */
 export function buildHole(cellPos: Vec3, center: Vec3): PlacedHole {
   const half = TILE_SIZE / 2
   const a = HOLE.halfOpening
   const [cx, , cz] = center
-  const y = FLOOR_TOP - FLOOR_THICKNESS / 2
+  const lift = cellPos[1]
+  const floorTop = lift + FLOOR_TOP
+  const y = floorTop - FLOOR_THICKNESS / 2
   const minX = cellPos[0] - half
   const maxX = cellPos[0] + half
   const minZ = cellPos[2] - half
@@ -213,7 +312,7 @@ export function buildHole(cellPos: Vec3, center: Vec3): PlacedHole {
     material: 'green',
   })
   const floorBottom = y - FLOOR_THICKNESS / 2
-  const top = FLOOR_TOP - FLOOR_SINK
+  const top = floorTop - FLOOR_SINK
   const floor = [
     // Полосы во всю ширину клетки перед и за проёмом, и две вставки по бокам.
     box(minX, maxX, minZ, cz - a, floorBottom, top),
@@ -221,7 +320,7 @@ export function buildHole(cellPos: Vec3, center: Vec3): PlacedHole {
     box(minX, cx - a, cz - a, cz + a, floorBottom, top),
     box(cx + a, maxX, cz - a, cz + a, floorBottom, top),
   ]
-  const bottom = FLOOR_TOP - HOLE.depth
+  const bottom = floorTop - HOLE.depth
   const t = HOLE.wallThickness
   const cup = [
     box(cx - a - t, cx + a + t, cz - a - t, cz + a + t, bottom - t, bottom),
@@ -231,8 +330,8 @@ export function buildHole(cellPos: Vec3, center: Vec3): PlacedHole {
     box(cx - a - t, cx + a + t, cz + a, cz + a + t, bottom, floorBottom),
   ]
   // Сенсор — нижняя часть стакана: мяч в нём уже не выкатится.
-  const sensor = box(cx - a, cx + a, cz - a, cz + a, bottom, FLOOR_TOP - HOLE.depth / 2)
-  return { position: [cx, FLOOR_TOP, cz], colliders: [...floor, ...cup], sensor }
+  const sensor = box(cx - a, cx + a, cz - a, cz + a, bottom, floorTop - HOLE.depth / 2)
+  return { position: [cx, floorTop, cz], colliders: [...floor, ...cup], sensor }
 }
 
 /**
@@ -241,8 +340,11 @@ export function buildHole(cellPos: Vec3, center: Vec3): PlacedHole {
  */
 export function isInCup(course: Pick<Course, 'holes'>, [x, y, z]: Vec3): boolean {
   return course.holes.some(
-    ({ position: [hx, , hz] }) =>
-      y < FLOOR_TOP && Math.abs(x - hx) <= HOLE.halfOpening && Math.abs(z - hz) <= HOLE.halfOpening,
+    ({ position: [hx, hy, hz] }) =>
+      y < hy &&
+      y > hy - HOLE.depth - 0.05 &&
+      Math.abs(x - hx) <= HOLE.halfOpening &&
+      Math.abs(z - hz) <= HOLE.halfOpening,
   )
 }
 
@@ -251,11 +353,12 @@ export class CourseError extends Error {}
 /** Трасса уровня по каталогу тайлов. Бросает CourseError, если уровень нельзя собрать. */
 export function buildCourse(
   level: Level,
-  catalog: Readonly<Record<string, TileDef>>,
+  catalog: Readonly<Record<string, CourseTileDef>>,
   ballRadius: number,
 ): Course {
   const tiles: PlacedTile[] = []
-  const floorCells: Cell[] = []
+  /** Ровные клетки по высоте подъёма: боксы-страховка объединяются только на одной высоте. */
+  const floorCells = new Map<number, Cell[]>()
   const holes: PlacedHole[] = []
   const occupied = new Set<string>()
   const mesh = new FloorMeshBuilder()
@@ -267,28 +370,46 @@ export function buildCourse(
     if (occupied.has(k)) throw new CourseError(`${level.id}: два тайла в клетке [${k}]`)
     occupied.add(k)
 
-    const position = cellCenter(tile.cell)
+    const lift = def.elevation ?? 0
+    const [cx, , cz] = cellCenter(tile.cell)
+    const position: Vec3 = [cx, lift, cz]
     const yaw = degToRad(tile.rot as Rotation)
-    tiles.push({ type: tile.type, cell: tile.cell, position, yaw, colliders: def.colliders })
+    const placed: PlacedTile = {
+      type: tile.type,
+      cell: tile.cell,
+      position,
+      yaw,
+      colliders: def.colliders,
+    }
+    tiles.push(placed)
 
-    if (def.hole) {
+    if (def.slope) {
+      if (def.hole || def.floor === 'none') {
+        throw new CourseError(`${level.id}: горка «${tile.type}» не может быть лункой или без пола`)
+      }
+      placed.slope = def.slope
+      placed.colliders = [...def.colliders, ...slopeSafetyBoxes(def.slope)]
+      mesh.slope(position, yaw, lift + FLOOR_TOP, def.slope)
+    } else if (def.hole) {
       const local = rotateY(def.hole.position, yaw)
       const center: Vec3 = [position[0] + local[0], 0, position[2] + local[2]]
       holes.push(buildHole(position, center))
-      mesh.cellWithOpening(position, center, HOLE.halfOpening)
+      mesh.cellWithOpening(position, center, HOLE.halfOpening, lift + FLOOR_TOP)
     } else if ((def.floor ?? 'full') === 'full') {
-      floorCells.push(tile.cell)
-      mesh.cell(position)
+      const cells = floorCells.get(lift) ?? []
+      cells.push(tile.cell)
+      floorCells.set(lift, cells)
+      mesh.cell(position, lift + FLOOR_TOP)
     }
   }
 
   if (holes.length === 0) throw new CourseError(`${level.id}: на уровне нет лунки`)
-  if (!occupied.has(key(level.start.cell[0], level.start.cell[1]))) {
-    throw new CourseError(`${level.id}: старт вне трассы`)
-  }
+  const startTile = tiles.find((t) => sameCell(t.cell, level.start.cell))
+  if (!startTile) throw new CourseError(`${level.id}: старт вне трассы`)
+  if (startTile.slope) throw new CourseError(`${level.id}: старт на горке`)
 
-  const startCenter = cellCenter(level.start.cell)
-  const start: Vec3 = [startCenter[0], FLOOR_TOP + level.start.height + ballRadius, startCenter[2]]
+  const [sx, sLift, sz] = startTile.position
+  const start: Vec3 = [sx, sLift + FLOOR_TOP + level.start.height + ballRadius, sz]
 
   // Камера за мячом: смещение от лунки к старту (FollowCamera ставит камеру в target + (sin, cos)).
   const hole = holes[0]!.position
@@ -300,18 +421,41 @@ export function buildCourse(
   const xs = level.tiles.map((t) => t.cell[0] * TILE_SIZE)
   const zs = level.tiles.map((t) => t.cell[1] * TILE_SIZE)
   const half = TILE_SIZE / 2
+  const top = Math.max(
+    ...tiles.map(
+      (t) => t.position[1] + FLOOR_TOP + Math.max(0, ...(t.slope ?? []).map((p) => p[1])),
+    ),
+  )
   const bounds = {
     min: [Math.min(...xs) - half, 0, Math.min(...zs) - half] as Vec3,
-    max: [Math.max(...xs) + half, FLOOR_TOP, Math.max(...zs) + half] as Vec3,
+    max: [Math.max(...xs) + half, top, Math.max(...zs) + half] as Vec3,
   }
 
   return {
     tiles,
-    floors: mergeCells(floorCells).map((r) => floorBox(...r)),
+    floors: [...floorCells].flatMap(([lift, cells]) =>
+      mergeCells(cells).map((r) => floorBox(...r, lift)),
+    ),
     floorMesh: { vertices: mesh.vertices, indices: mesh.indices },
     holes,
     start,
     cameraYaw,
     bounds,
   }
+}
+
+const sameCell = (a: Cell, b: Cell) => a[0] === b[0] && a[1] === b[1]
+
+/**
+ * Высота верха пола трассы в точке (x, z): с учётом подъёма тайла и профиля горки.
+ * null — в клетке нет тайла. Проём лунки не учитывается.
+ */
+export function floorHeightAt(course: Pick<Course, 'tiles'>, x: number, z: number): number | null {
+  const cell: Cell = [Math.round(x / TILE_SIZE), Math.round(z / TILE_SIZE)]
+  const tile = course.tiles.find((t) => sameCell(t.cell, cell))
+  if (!tile) return null
+  const base = tile.position[1] + FLOOR_TOP
+  if (!tile.slope) return base
+  const [, , lz] = rotateY([x - tile.position[0], 0, z - tile.position[2]], -tile.yaw)
+  return base + slopeRise(tile.slope, lz)
 }
