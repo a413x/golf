@@ -235,6 +235,17 @@ export function buildHole(cellPos: Vec3, center: Vec3): PlacedHole {
   return { position: [cx, FLOOR_TOP, cz], colliders: [...floor, ...cup], sensor }
 }
 
+/**
+ * Мяч в стакане какой-нибудь лунки: центр внутри проёма и ниже верха пола. Дублирует сенсор:
+ * если мяч остановился раньше, чем пришло событие сенсора, попадание всё равно засчитается.
+ */
+export function isInCup(course: Pick<Course, 'holes'>, [x, y, z]: Vec3): boolean {
+  return course.holes.some(
+    ({ position: [hx, , hz] }) =>
+      y < FLOOR_TOP && Math.abs(x - hx) <= HOLE.halfOpening && Math.abs(z - hz) <= HOLE.halfOpening,
+  )
+}
+
 export class CourseError extends Error {}
 
 /** Трасса уровня по каталогу тайлов. Бросает CourseError, если уровень нельзя собрать. */

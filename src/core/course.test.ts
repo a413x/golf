@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TILE_CATALOG } from '../scene/tiles/catalog'
-import { buildCourse, CourseError, FLOOR_TOP, HOLE, mergeCells, rotateY } from './course'
+import { buildCourse, CourseError, FLOOR_TOP, HOLE, isInCup, mergeCells, rotateY } from './course'
 import { LevelSchema, type Level } from './level-schema'
 
 const level = (tiles: Level['tiles'], extra: Partial<Level> = {}): Level =>
@@ -95,5 +95,12 @@ describe('buildCourse', () => {
         0.05,
       ),
     ).toThrow(/два тайла/)
+  })
+
+  it('isInCup: мяч в стакане, но не на полу рядом и не над проёмом', () => {
+    const course = buildCourse(straight, TILE_CATALOG, 0.05)
+    expect(isInCup(course, [0, -0.05, 2])).toBe(true)
+    expect(isInCup(course, [0, FLOOR_TOP + 0.05, 2])).toBe(false)
+    expect(isInCup(course, [0.2, -0.05, 2])).toBe(false)
   })
 })

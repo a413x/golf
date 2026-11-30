@@ -1,7 +1,7 @@
 import { Canvas } from '@react-three/fiber'
 import { Physics, useBeforePhysicsStep } from '@react-three/rapier'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { buildCourse, KILL_Y } from '../core/course'
+import { buildCourse, isInCup, KILL_Y } from '../core/course'
 import type { Vec3 } from '../core/math'
 import { DEFAULT_PHYSICS_CONFIG } from '../core/physics-config'
 import { DEBUG_ENABLED, PHYSICS_DEBUG_DEFAULT } from '../debug/flag'
@@ -128,7 +128,7 @@ export function Game() {
 
   const onStopped = (position: readonly [number, number, number]) => {
     const game = gameStore.getState()
-    if (ball.inCup.current) game.holed()
+    if (ball.inCup.current || isInCup(course, position)) game.holed()
     else game.ballStopped(position)
   }
 

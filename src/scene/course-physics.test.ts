@@ -1,6 +1,7 @@
 /**
  * Пол и бортики трассы на настоящем Rapier в node: мяч не подпрыгивает на стыках тайлов (N-21),
- * катится без рывков и не пролетает сквозь бортики на максимальной силе удара (N-20).
+ * катится без рывков, отскакивает от бортиков с их упругостью и не пролетает сквозь бортики
+ * на максимальной силе удара (N-20).
  * Мир собирается так же, как в Level.tsx: сетка пола с FIX_INTERNAL_EDGES, боксы-страховка
  * под ней, бортики и лунки. Препятствия не нужны: проверяется только пол.
  */
@@ -13,7 +14,8 @@ import { buildCourse, degToRad, FLOOR_TOP, rotateY, type Course } from '../core/
 import { LevelSchema } from '../core/level-schema'
 import { levelFiles } from '../core/levels'
 import type { Vec3 } from '../core/math'
-import { DEFAULT_PHYSICS_CONFIG as C, softCcdPrediction } from '../core/physics-config'
+import { DEFAULT_PHYSICS_CONFIG as C } from '../core/physics-config'
+import { createBallCcd } from './ball-ccd'
 import { TILE_CATALOG } from './tiles/catalog'
 
 const DT = 1 / 60
@@ -68,7 +70,6 @@ function makeWorld(course: Course) {
   const ball = world.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(...course.start)
-      .setSoftCcdPrediction(softCcdPrediction(C))
       .setLinearDamping(C.ball.linearDamping)
       .setAngularDamping(C.ball.angularDamping)
       .setCanSleep(false),
@@ -82,7 +83,13 @@ function makeWorld(course: Course) {
       .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max),
     ball,
   )
-  return { world, ball }
+  const ccd = createBallCcd(RAPIER, R)
+  /** Шаг как в игре: CCD включается, только когда впереди бортик (ball-ccd.ts). */
+  const step = () => {
+    ccd.update(world, ball, DT)
+    world.step()
+  }
+  return { world, ball, step }
 }
 
 /**
@@ -90,8 +97,8 @@ function makeWorld(course: Course) {
  * над полом, пока мяч едет вперёд и не дошёл до лунки или бортика.
  */
 function maxLift(course: Course, speed: number) {
-  const { world, ball } = makeWorld(course)
-  for (let i = 0; i < 20; i++) world.step()
+  const { ball, step } = makeWorld(course)
+  for (let i = 0; i < 20; i++) step()
   ball.setLinvel({ x: 0, y: 0, z: speed }, true)
   const hole = course.holes[0]!.position
   let lift = 0
@@ -100,7 +107,7 @@ function maxLift(course: Course, speed: number) {
     const v = ball.linvel()
     const k = rollingResistanceFactor(v, C.ball.rollingDecel, DT)
     ball.setLinvel({ x: v.x * k, y: v.y, z: v.z * k }, true)
-    world.step()
+    step()
     const p = ball.translation()
     const u = ball.linvel()
     // Дальше — проём лунки или отскок от бортика: там вертикальное движение законно.
@@ -130,8 +137,8 @@ describe('пол трассы (N-21)', () => {
 
 /** Путь мяча за каждый шаг при качении по первой прямой. */
 function stepLengths(course: Course, speed: number, steps = 25) {
-  const { world, ball } = makeWorld(course)
-  for (let i = 0; i < 20; i++) world.step()
+  const { ball, step } = makeWorld(course)
+  for (let i = 0; i < 20; i++) step()
   ball.setLinvel({ x: 0, y: 0, z: speed }, true)
   const out: number[] = []
   let prev = ball.translation().z
@@ -139,7 +146,7 @@ function stepLengths(course: Course, speed: number, steps = 25) {
     const v = ball.linvel()
     const k = rollingResistanceFactor(v, C.ball.rollingDecel, DT)
     ball.setLinvel({ x: v.x * k, y: v.y, z: v.z * k }, true)
-    world.step()
+    step()
     const z = ball.translation().z
     out.push(z - prev)
     prev = z
@@ -174,18 +181,44 @@ describe('бортики держат удар максимальной силы
       const { min, max } = course.bounds
       const lost: number[] = []
       for (let deg = 0; deg < 360; deg += 15) {
-        const { world, ball } = makeWorld(course)
-        for (let i = 0; i < 10; i++) world.step()
+        const { ball, step } = makeWorld(course)
+        for (let i = 0; i < 10; i++) step()
         const a = degToRad(deg)
         const v = C.shot.maxSpeed
         ball.setLinvel({ x: Math.sin(a) * v, y: 0, z: Math.cos(a) * v }, true)
-        for (let i = 0; i < 240; i++) world.step()
+        for (let i = 0; i < 240; i++) step()
         const p = ball.translation()
-        const out = p.y < 0 || p.x < min[0] || p.x > max[0] || p.z < min[2] || p.z > max[2]
+        // В стакане лунки центр мяча ниже нуля — это попадание, а не вылет.
+        const out = p.y < -0.3 || p.x < min[0] || p.x > max[0] || p.z < min[2] || p.z > max[2]
         if (out) lost.push(deg)
       }
       expect(lost, `мяч вылетел при ударе под углами ${lost.join(', ')}°`).toEqual([])
     },
     30_000,
   )
+})
+
+describe('отскок от бортика', () => {
+  // Уровень 1: старт в тупике, задняя стенка в 0,35 м от мяча, перпендикулярно удару.
+  const level = LevelSchema.parse(levelFiles[0]![1])
+  const course = buildCourse(level, TILE_CATALOG, R)
+
+  it.each([3, 6, 12, 25])('%d м/с: мяч отскакивает с упругостью бортика', (speed) => {
+    const { ball, step } = makeWorld(course)
+    for (let i = 0; i < 10; i++) step()
+    ball.setLinvel({ x: 0, y: 0, z: -speed }, true)
+    let before = 0
+    let after = 0
+    for (let i = 0; i < 120 && after === 0; i++) {
+      const vz = ball.linvel().z
+      step()
+      const nz = ball.linvel().z
+      if (vz < -0.1 && nz > 0) {
+        before = -vz
+        after = nz
+      }
+    }
+    expect(before, 'мяч не дошёл до бортика').toBeGreaterThan(0)
+    expect(after / before).toBeCloseTo(C.surface.wallRestitution, 1)
+  })
 })

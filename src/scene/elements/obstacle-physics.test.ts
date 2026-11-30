@@ -13,7 +13,8 @@ import { buildCourse, cellCenter, degToRad, FLOOR_TOP } from '../../core/course'
 import { ElementSchema, LevelSchema, type Level } from '../../core/level-schema'
 import { levelFiles } from '../../core/levels'
 import { axisAngle, obstaclePose } from '../../core/obstacle-motion'
-import { DEFAULT_PHYSICS_CONFIG as C, softCcdPrediction } from '../../core/physics-config'
+import { DEFAULT_PHYSICS_CONFIG as C } from '../../core/physics-config'
+import { createBallCcd } from '../ball-ccd'
 import { TILE_CATALOG } from '../tiles/catalog'
 import { OBSTACLE_CATALOG } from './obstacles-catalog'
 
@@ -131,7 +132,6 @@ function makeLevelWorld(level: Level) {
       .setTranslation(...course.start)
       .setLinearDamping(C.ball.linearDamping)
       .setAngularDamping(C.ball.angularDamping)
-      .setSoftCcdPrediction(softCcdPrediction(C))
       .setCanSleep(false),
   )
   const ballCollider = world.createCollider(
@@ -145,11 +145,13 @@ function makeLevelWorld(level: Level) {
   )
 
   let time = 0
+  const ccd = createBallCcd(RAPIER, R)
   const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 })
   /** Шаг как в игре: часы уровня, позы препятствий, сопротивление качению (Ball.tsx). */
   const step = () => {
     time += DT
     for (const m of movers) m.drive(time)
+    ccd.update(world, ball, DT)
     const v = ball.linvel()
     ray.origin = ball.translation()
     if (world.castRay(ray, R + 0.02, true, undefined, undefined, undefined, ball)) {
