@@ -42,17 +42,18 @@ export type LevelElement = z.infer<typeof ElementSchema>
 export type Level = z.infer<typeof LevelSchema>
 
 /**
- * Набор лунок («уровень» в интерфейсе): файл `levels/<NN-папка>/course.json`. Лунки набора —
+ * Набор лунок («уровень» в интерфейсе, «Уровень 1», «Уровень 2»…): файл `levels/<NN-папка>/course.json`. Лунки набора —
  * JSON-файлы в той же папке, порядок файлов = порядок лунок; порядок папок = порядок наборов.
  * id лунок уникальны во всей игре: по ним хранятся рекорды.
  */
 export const LevelSetSchema = z.object({
   version: z.literal(1),
   id: z.string().regex(/^[a-z0-9-]+$/, 'id: только строчные латинские буквы, цифры и дефис'),
-  /** Название в меню: «Лёгкий», «Сложный». */
-  name: z.string().min(1),
-  /** Короткое описание под названием. */
-  description: z.string().optional(),
+  /**
+   * id лунки набора для превью в меню выбора уровня (снимок `public/previews/<id набора>.webp`
+   * делает `npm run previews`). По умолчанию — последняя лунка набора.
+   */
+  preview: z.string().optional(),
 })
 
 export type LevelSetMeta = z.infer<typeof LevelSetSchema>
