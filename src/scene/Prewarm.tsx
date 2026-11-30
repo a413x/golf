@@ -1,17 +1,18 @@
 import { useThree } from '@react-three/fiber'
 import { useEffect } from 'react'
-import { InstancedMesh, WebGLRenderTarget, type Object3D } from 'three'
+import { InstancedMesh, Vector4, type Object3D } from 'three'
 import { DEBUG_ENABLED } from '../debug/flag'
 
 /**
- * Прогрев шейдеров. Стрелка прицела, след мяча и частицы до первого удара скрыты, и three.js
- * компилировал их шейдеры — в том числе варианты для карты теней — прямо в момент удара:
- * первый удар подлагивал. После загрузки лунки на один кадр делаем скрытые объекты видимыми
- * (пустые InstancedMesh — с одним экземпляром) и:
- * - `compile()` — экранные варианты шейдеров (с тон-маппингом и sRGB, как в обычном кадре);
- * - кадр во внеэкранную цель 1×1 — шейдеры карты теней, их `compile()` не собирает.
- *   Экранные варианты так не получить: для внеэкранной цели three собирает другие.
- * На экране ничего не появляется.
+ * Прогрев шейдеров. Стрелка прицела, след мяча и частицы до первого удара скрыты, и шейдеры
+ * для них впервые рисовались в момент удара — первый удар подлагивал. `compile()` здесь мало:
+ * он только связывает программы, а драйвер видеокарты компилирует шейдер по-настоящему при первой
+ * отрисовке (замер на AMD: кадр первого удара 50–67 мс против 15–18 мс у второго).
+ *
+ * Поэтому после загрузки лунки на один кадр делаем скрытые объекты видимыми (пустые InstancedMesh —
+ * с одним экземпляром) и рисуем настоящий экранный кадр, обрезанный scissor до одного пикселя:
+ * компилируются ровно экранные варианты шейдеров и шейдеры карты теней, а пиксель перерисует
+ * следующий кадр. Во внеэкранную цель рисовать нельзя: для неё three берёт другие варианты.
  */
 export function Prewarm({ token }: { token: unknown }) {
   const gl = useThree((s) => s.gl)
@@ -38,15 +39,17 @@ export function Prewarm({ token }: { token: unknown }) {
         }
       })
       gl.compile(scene, camera)
-      const target = new WebGLRenderTarget(1, 1)
-      const previous = gl.getRenderTarget()
+      const scissor = new Vector4()
+      gl.getScissor(scissor)
+      const scissorTest = gl.getScissorTest()
       const shadowUpdate = gl.shadowMap.needsUpdate
       gl.shadowMap.needsUpdate = true
-      gl.setRenderTarget(target)
+      gl.setScissor(0, 0, 1, 1)
+      gl.setScissorTest(true)
       gl.render(scene, camera)
-      gl.setRenderTarget(previous)
+      gl.setScissor(scissor)
+      gl.setScissorTest(scissorTest)
       gl.shadowMap.needsUpdate = shadowUpdate
-      target.dispose()
       hidden.forEach((o) => (o.visible = false))
       empty.forEach((o) => (o.count = 0))
     })
