@@ -122,6 +122,15 @@ export const DEFAULT_PHYSICS_CONFIG: PhysicsConfig = {
   },
 }
 
+/**
+ * Запас «мягкой» CCD мяча, м: Rapier заранее ищет контакты на этом расстоянии, поэтому мяч
+ * не пролетает сквозь бортик. Должен быть больше пути мяча за шаг на максимальной скорости.
+ * Жёсткая CCD (`ccd`) с сеткой пола срезала отдельные шаги — мяч двигался рывками.
+ */
+export function softCcdPrediction(config: PhysicsConfig, dt = 1 / 60): number {
+  return config.shot.maxSpeed * dt * 1.2
+}
+
 /** Сила удара 0..1 по длине оттягивания. */
 export function shotPower(drag: number, shot: PhysicsConfig['shot']): number {
   const t = Math.min(Math.max(drag / shot.maxDrag, 0), 1)

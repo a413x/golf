@@ -1,5 +1,6 @@
 /**
- * Пол трассы на настоящем Rapier в node (N-21): мяч не подпрыгивает на стыках тайлов.
+ * Пол и бортики трассы на настоящем Rapier в node: мяч не подпрыгивает на стыках тайлов (N-21),
+ * катится без рывков и не пролетает сквозь бортики на максимальной силе удара (N-20).
  * Мир собирается так же, как в Level.tsx: сетка пола с FIX_INTERNAL_EDGES, боксы-страховка
  * под ней, бортики и лунки. Препятствия не нужны: проверяется только пол.
  */
@@ -8,11 +9,11 @@ import { Euler, Quaternion } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { rollingResistanceFactor } from '../core/ball-motion'
 import type { ColliderDef } from '../core/colliders'
-import { buildCourse, FLOOR_TOP, rotateY, type Course } from '../core/course'
+import { buildCourse, degToRad, FLOOR_TOP, rotateY, type Course } from '../core/course'
 import { LevelSchema } from '../core/level-schema'
 import { levelFiles } from '../core/levels'
 import type { Vec3 } from '../core/math'
-import { DEFAULT_PHYSICS_CONFIG as C } from '../core/physics-config'
+import { DEFAULT_PHYSICS_CONFIG as C, softCcdPrediction } from '../core/physics-config'
 import { TILE_CATALOG } from './tiles/catalog'
 
 const DT = 1 / 60
@@ -67,7 +68,7 @@ function makeWorld(course: Course) {
   const ball = world.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(...course.start)
-      .setCcdEnabled(true)
+      .setSoftCcdPrediction(softCcdPrediction(C))
       .setLinearDamping(C.ball.linearDamping)
       .setAngularDamping(C.ball.angularDamping)
       .setCanSleep(false),
@@ -124,5 +125,67 @@ describe('пол трассы (N-21)', () => {
       const { lift, where } = maxLift(course, speed)
       expect(lift, `подъём ${(lift * 1000).toFixed(1)} мм у ${where}`).toBeLessThan(MAX_LIFT)
     },
+  )
+})
+
+/** Путь мяча за каждый шаг при качении по первой прямой. */
+function stepLengths(course: Course, speed: number, steps = 25) {
+  const { world, ball } = makeWorld(course)
+  for (let i = 0; i < 20; i++) world.step()
+  ball.setLinvel({ x: 0, y: 0, z: speed }, true)
+  const out: number[] = []
+  let prev = ball.translation().z
+  for (let i = 0; i < steps; i++) {
+    const v = ball.linvel()
+    const k = rollingResistanceFactor(v, C.ball.rollingDecel, DT)
+    ball.setLinvel({ x: v.x * k, y: v.y, z: v.z * k }, true)
+    world.step()
+    const z = ball.translation().z
+    out.push(z - prev)
+    prev = z
+  }
+  return out
+}
+
+describe('плавность качения', () => {
+  const level = LevelSchema.parse(levelFiles[0]![1])
+  const course = buildCourse(level, TILE_CATALOG, R)
+
+  it.each([1.5, 4, 8])('%d м/с: шаги мяча меняются плавно, без рывков', (speed) => {
+    const d = stepLengths(course, speed)
+    for (let i = 1; i < d.length - 1; i++) {
+      const expected = (d[i - 1]! + d[i + 1]!) / 2
+      // Скорость падает плавно: шаг отличается от среднего соседей меньше чем на 3%.
+      expect(Math.abs(d[i]! - expected) / expected, `шаг ${i}: ${d.join(' ')}`).toBeLessThan(0.03)
+    }
+  })
+})
+
+describe('бортики держат удар максимальной силы (N-20)', () => {
+  const levels = levelFiles
+    .map(([, data]) => LevelSchema.parse(data))
+    // На уровнях с водой мяч законно улетает с трассы без бортиков.
+    .filter((l) => !l.elements.some((e) => e.kind === 'water'))
+
+  it.each(levels.map((l) => [l.id, l] as const))(
+    '%s: мяч не вылетает сквозь бортики ни в одном направлении',
+    (_id, level) => {
+      const course = buildCourse(level, TILE_CATALOG, R)
+      const { min, max } = course.bounds
+      const lost: number[] = []
+      for (let deg = 0; deg < 360; deg += 15) {
+        const { world, ball } = makeWorld(course)
+        for (let i = 0; i < 10; i++) world.step()
+        const a = degToRad(deg)
+        const v = C.shot.maxSpeed
+        ball.setLinvel({ x: Math.sin(a) * v, y: 0, z: Math.cos(a) * v }, true)
+        for (let i = 0; i < 240; i++) world.step()
+        const p = ball.translation()
+        const out = p.y < 0 || p.x < min[0] || p.x > max[0] || p.z < min[2] || p.z > max[2]
+        if (out) lost.push(deg)
+      }
+      expect(lost, `мяч вылетел при ударе под углами ${lost.join(', ')}°`).toEqual([])
+    },
+    30_000,
   )
 })

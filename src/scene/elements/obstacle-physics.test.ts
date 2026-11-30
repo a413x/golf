@@ -13,7 +13,7 @@ import { buildCourse, cellCenter, degToRad, FLOOR_TOP } from '../../core/course'
 import { ElementSchema, LevelSchema, type Level } from '../../core/level-schema'
 import { levelFiles } from '../../core/levels'
 import { axisAngle, obstaclePose } from '../../core/obstacle-motion'
-import { DEFAULT_PHYSICS_CONFIG as C } from '../../core/physics-config'
+import { DEFAULT_PHYSICS_CONFIG as C, softCcdPrediction } from '../../core/physics-config'
 import { TILE_CATALOG } from '../tiles/catalog'
 import { OBSTACLE_CATALOG } from './obstacles-catalog'
 
@@ -131,7 +131,7 @@ function makeLevelWorld(level: Level) {
       .setTranslation(...course.start)
       .setLinearDamping(C.ball.linearDamping)
       .setAngularDamping(C.ball.angularDamping)
-      .setCcdEnabled(true)
+      .setSoftCcdPrediction(softCcdPrediction(C))
       .setCanSleep(false),
   )
   const ballCollider = world.createCollider(

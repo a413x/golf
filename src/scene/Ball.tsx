@@ -9,7 +9,7 @@ import {
 import { useMemo, useRef } from 'react'
 import { rollingResistanceFactor, StopDetector, type XYZ } from '../core/ball-motion'
 import type { Vec3 } from '../core/math'
-import { getPhysicsConfig } from '../core/physics-config'
+import { getPhysicsConfig, softCcdPrediction } from '../core/physics-config'
 import { events } from '../events'
 import { gameStore } from '../stores/game'
 import type { BallHandle } from './ball-handle'
@@ -115,7 +115,7 @@ export function Ball({ handle, start, killY, onStopped, onOut }: BallProps) {
       type="dynamic"
       colliders={false}
       position={[...start]}
-      ccd
+      softCcdPrediction={softCcdPrediction(config)}
       canSleep={false}
       linearDamping={config.ball.linearDamping}
       angularDamping={config.ball.angularDamping}
