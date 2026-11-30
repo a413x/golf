@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { TILE_CATALOG } from '../scene/tiles/catalog'
-import { buildCourse, CourseError, FLOOR_TOP, HOLE, isInCup, mergeCells, rotateY } from './course'
+import { RAISED, RAMP_PROFILE } from '../scene/tiles/catalog'
+import {
+  buildCourse,
+  CourseError,
+  FLOOR_TOP,
+  floorHeightAt,
+  HOLE,
+  isInCup,
+  mergeCells,
+  rotateY,
+  slopeRise,
+  slopeSafetyBoxes,
+} from './course'
 import { LevelSchema, type Level } from './level-schema'
 
 const level = (tiles: Level['tiles'], extra: Partial<Level> = {}): Level =>
@@ -102,5 +114,96 @@ describe('buildCourse', () => {
     expect(isInCup(course, [0, -0.05, 2])).toBe(true)
     expect(isInCup(course, [0, FLOOR_TOP + 0.05, 2])).toBe(false)
     expect(isInCup(course, [0.2, -0.05, 2])).toBe(false)
+  })
+})
+
+describe('горки и приподнятые тайлы', () => {
+  // Вдоль +z: ровно → горка вверх → приподнятая прямая → горка вниз (rot 180) → лунка внизу.
+  const hill = level([
+    { type: 'end', cell: [0, 0], rot: 180 },
+    { type: 'ramp', cell: [0, 1], rot: 0 },
+    { type: 'straight-raised', cell: [0, 2], rot: 0 },
+    { type: 'ramp', cell: [0, 3], rot: 180 },
+    { type: 'hole-round', cell: [0, 4], rot: 0 },
+  ])
+  const course = buildCourse(hill, TILE_CATALOG, 0.05)
+  const vertexAt = (x: number, z: number) => {
+    const v = course.floorMesh.vertices
+    const ys: number[] = []
+    for (let i = 0; i < v.length; i += 3) {
+      if (Math.abs(v[i]! - x) < 1e-6 && Math.abs(v[i + 2]! - z) < 1e-6) ys.push(v[i + 1]!)
+    }
+    return ys
+  }
+
+  it('slopeRise интерполирует профиль и держит края', () => {
+    expect(slopeRise(RAMP_PROFILE, -0.5)).toBe(0)
+    expect(slopeRise(RAMP_PROFILE, 0)).toBeCloseTo(0.25)
+    expect(slopeRise(RAMP_PROFILE, 0.5)).toBeCloseTo(RAISED)
+    expect(slopeRise(RAMP_PROFILE, 9)).toBeCloseTo(RAISED)
+  })
+
+  it('пол горки входит в общую сетку: на стыках общие вершины без ступенек', () => {
+    // Подножие горки (z = 0,5) — на уровне ровного пола, верх (z = 1,5) — на уровне приподнятого.
+    expect(vertexAt(0.5, 0.5)).toEqual([FLOOR_TOP])
+    expect(vertexAt(0.5, 1.5)).toEqual([FLOOR_TOP + RAISED])
+    expect(vertexAt(-0.5, 2.5)).toEqual([FLOOR_TOP + RAISED])
+    expect(vertexAt(-0.5, 3.5)).toEqual([FLOOR_TOP])
+  })
+
+  it('floorHeightAt учитывает подъём тайла и поворот горки', () => {
+    expect(floorHeightAt(course, 0, 0)).toBeCloseTo(FLOOR_TOP)
+    expect(floorHeightAt(course, 0, 1)).toBeCloseTo(FLOOR_TOP + 0.25)
+    expect(floorHeightAt(course, 0.2, 1.3)).toBeCloseTo(FLOOR_TOP + slopeRise(RAMP_PROFILE, 0.3))
+    expect(floorHeightAt(course, 0, 2)).toBeCloseTo(FLOOR_TOP + RAISED)
+    // Горка вниз: rot 180, у её начала (z = 2,5) пол наверху.
+    expect(floorHeightAt(course, 0, 2.55)).toBeCloseTo(FLOOR_TOP + slopeRise(RAMP_PROFILE, 0.45))
+    expect(floorHeightAt(course, 0, 9)).toBeNull()
+  })
+
+  it('боксы-страховка: приподнятые полы выше, у горки — наклонные боксы под её полом', () => {
+    const raised = course.floors.find((f) => f.position[2] === 2)!
+    expect(raised.position[1] + raised.size[1] / 2).toBeCloseTo(FLOOR_TOP + RAISED - 0.02)
+    const ramp = course.tiles.find((t) => t.type === 'ramp')!
+    const boxes = slopeSafetyBoxes(RAMP_PROFILE)
+    expect(ramp.colliders).toEqual(expect.arrayContaining(boxes))
+    for (const b of boxes) {
+      // Середина верхней грани лежит на FLOOR_SINK под профилем.
+      const a = -b.rotation![0]
+      const top = [b.position[1] + Math.cos(a) * 0.0315, b.position[2] - Math.sin(a) * 0.0315]
+      expect(top[0]!).toBeCloseTo(FLOOR_TOP + slopeRise(RAMP_PROFILE, top[1]!) - 0.02, 2)
+    }
+  })
+
+  it('приподнятая лунка: проём, стакан и isInCup на своей высоте; старт на приподнятом тайле', () => {
+    const up = buildCourse(
+      level(
+        [
+          { type: 'straight-raised', cell: [0, 0], rot: 0 },
+          { type: 'hole-round-raised', cell: [0, 1], rot: 0 },
+        ],
+        { start: { cell: [0, 0], height: 0 } },
+      ),
+      TILE_CATALOG,
+      0.05,
+    )
+    expect(up.start[1]).toBeCloseTo(FLOOR_TOP + RAISED + 0.05)
+    expect(up.holes[0]!.position).toEqual([0, FLOOR_TOP + RAISED, 1])
+    expect(isInCup(up, [0, RAISED - 0.05, 1])).toBe(true)
+    expect(isInCup(up, [0, FLOOR_TOP + RAISED + 0.05, 1])).toBe(false)
+    expect(up.bounds.max[1]).toBeCloseTo(FLOOR_TOP + RAISED)
+  })
+
+  it('старт на горке — ошибка', () => {
+    expect(() =>
+      buildCourse(
+        level([
+          { type: 'ramp', cell: [0, 0], rot: 0 },
+          { type: 'hole-round-raised', cell: [0, 1], rot: 0 },
+        ]),
+        TILE_CATALOG,
+        0.05,
+      ),
+    ).toThrow(/старт на горке/)
   })
 })

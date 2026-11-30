@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "04-booster",
+  "name": "Горка",
+  "par": 3,
+  "strokeLimit": 8,
+  "start": { "cell": [0, 0] },
+  "tiles": [
+    { "type": "end", "cell": [0, 0], "rot": 180 },
+    { "type": "straight", "cell": [0, 1], "rot": 0 },
+    { "type": "straight", "cell": [0, 2], "rot": 0 },
+    { "type": "corner", "cell": [0, 3], "rot": 270 },
+    { "type": "ramp", "cell": [1, 3], "rot": 90 },
+    { "type": "straight-raised", "cell": [2, 3], "rot": 90 },
+    { "type": "straight-raised", "cell": [3, 3], "rot": 90 },
+    { "type": "hole-round-raised", "cell": [4, 3], "rot": 90 }
+  ],
+  "elements": [{ "kind": "booster", "cell": [0, 3], "dir": 90, "targetSpeed": 4.5 }]
+}

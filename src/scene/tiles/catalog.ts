@@ -6,8 +6,8 @@
  * FLOOR_TOP. При rot = 0 дорожка идёт вдоль z. Бортики Kenney: толщина 0,1, верх на 0,147.
  * Коллайдеры бортиков выше визуальных, чтобы сильный удар не перебросил мяч.
  */
-import type { ColliderDef, TileDef } from '../../core/colliders'
-import { FLOOR_TOP } from '../../core/course'
+import type { ColliderDef } from '../../core/colliders'
+import { FLOOR_TOP, slopeRise, type CourseTileDef, type SlopePoint } from '../../core/course'
 
 const WALL_TOP = 0.3
 const WALL_T = 0.1
@@ -52,7 +52,62 @@ function roundEnd(segments = 10): ColliderDef[] {
 const model = (name: string) => `models/kenney/${name}.glb`
 const HOLE_CENTER = { position: [0, FLOOR_TOP, 0] as const }
 
-export const TILE_CATALOG: Readonly<Record<string, TileDef>> = {
+/**
+ * Профиль пола горки Kenney `ramp`: плавная S-образная кривая, подъём на 0,5 м за одну клетку
+ * (вдоль +z при rot = 0), наклон до 34° в середине, на обоих краях — горизонтально. Точки сняты
+ * с верхних граней модели: [z, подъём над FLOOR_TOP].
+ */
+export const RAMP_PROFILE: readonly SlopePoint[] = [
+  [-0.5, 0],
+  [-0.461, 0.0036],
+  [-0.418, 0.014],
+  [-0.372, 0.0304],
+  [-0.324, 0.052],
+  [-0.273, 0.0781],
+  [-0.221, 0.108],
+  [-0.167, 0.1409],
+  [-0.112, 0.176],
+  [-0.056, 0.2126],
+  [0, 0.25],
+  [0.056, 0.2874],
+  [0.112, 0.324],
+  [0.167, 0.3591],
+  [0.221, 0.392],
+  [0.273, 0.4219],
+  [0.324, 0.448],
+  [0.372, 0.4696],
+  [0.418, 0.486],
+  [0.461, 0.4964],
+  [0.5, 0.5],
+]
+
+/** Подъём приподнятых тайлов: верх горки `ramp`. Под ними опоры Kenney `supports-low` (0,5 м). */
+export const RAISED = 0.5
+
+/**
+ * Бортики горки вдоль z по обеим сторонам: по кускам профиля, каждый кусок — вертикальный бокс
+ * от пола в начале куска (с запасом вниз) до верха бортика над полом в его конце.
+ */
+function slopeWalls(profile: readonly SlopePoint[], pieces = 5): ColliderDef[] {
+  const walls: ColliderDef[] = []
+  for (let i = 0; i < pieces; i++) {
+    const z0 = -0.5 + i / pieces
+    const z1 = z0 + 1 / pieces
+    const bottom = FLOOR_TOP + slopeRise(profile, z0) - 0.05
+    const top = WALL_TOP + slopeRise(profile, z1)
+    for (const side of [-1, 1]) {
+      walls.push({
+        shape: 'box',
+        size: [WALL_T, top - bottom, z1 - z0],
+        position: [side * (0.5 - WALL_T / 2), (top + bottom) / 2, (z0 + z1) / 2],
+        material: 'wall',
+      })
+    }
+  }
+  return walls
+}
+
+export const TILE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   straight: { model: model('straight'), colliders: [wallX(-1), wallX(1)] },
   start: { model: model('start'), colliders: [wallX(-1), wallX(1)] },
   /** Тупик: закрыт со стороны +z. */
@@ -74,6 +129,26 @@ export const TILE_CATALOG: Readonly<Record<string, TileDef>> = {
     hole: HOLE_CENTER,
   },
   'hole-open': { model: model('hole-open'), colliders: [], hole: HOLE_CENTER },
+
+  /** Горка: подъём на RAISED вдоль +z, дальше — приподнятые тайлы. Вниз — rot 180. */
+  ramp: { model: model('ramp'), colliders: slopeWalls(RAMP_PROFILE), slope: RAMP_PROFILE },
+  // Приподнятые тайлы: тайл Kenney на опорах supports-low, модель собрана scripts/compose-glb.mjs.
+  'straight-raised': {
+    model: model('straight-raised'),
+    colliders: [wallX(-1), wallX(1)],
+    elevation: RAISED,
+  },
+  'corner-raised': {
+    model: model('corner-raised'),
+    colliders: [wallX(1), wallZ(1)],
+    elevation: RAISED,
+  },
+  'hole-round-raised': {
+    model: model('hole-round-raised'),
+    colliders: [wallX(-1, -0.5, 0), wallX(1, -0.5, 0), ...roundEnd()],
+    hole: HOLE_CENTER,
+    elevation: RAISED,
+  },
 }
 
 /** Флажок над лункой (только визуал). */
