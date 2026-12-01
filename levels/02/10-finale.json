@@ -2,7 +2,7 @@
   "version": 1,
   "id": "10-finale",
   "name": "Финал",
-  "par": 2,
+  "par": 3,
   "strokeLimit": 9,
   "start": { "cell": [0, 0] },
   "tiles": [
