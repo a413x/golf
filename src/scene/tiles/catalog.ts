@@ -159,6 +159,166 @@ export const JUMP_PROFILE: readonly SlopePoint[] = [
   [0.5, 0],
 ]
 
+/** Верх видимых препятствий Kenney (блоки, разделители, вставки сужений), м. */
+const OBSTACLE_TOP = 0.147
+
+/**
+ * Стенка-бокс вдоль отрезка a→b (локальные x, z тайла), толщиной t, сдвинутая от отрезка в сторону
+ * точки away: лицевая сторона стенки лежит на отрезке. Верх — top.
+ */
+function segmentWall(
+  [ax, az]: readonly [number, number],
+  [bx, bz]: readonly [number, number],
+  away: readonly [number, number],
+  t = 0.05,
+  top = OBSTACLE_TOP,
+): ColliderDef {
+  const dx = bx - ax
+  const dz = bz - az
+  const len = Math.hypot(dx, dz)
+  let nx = -dz / len
+  let nz = dx / len
+  const mx = (ax + bx) / 2
+  const mz = (az + bz) / 2
+  if ((away[0] - mx) * nx + (away[1] - mz) * nz < 0) {
+    nx = -nx
+    nz = -nz
+  }
+  const bottom = FLOOR_TOP - 0.05
+  return {
+    shape: 'box',
+    size: [t, top - bottom, len + 0.01],
+    position: [mx + (nx * t) / 2, (top + bottom) / 2, mz + (nz * t) / 2],
+    rotation: [0, Math.atan2(dx, dz), 0],
+    material: 'wall',
+  }
+}
+
+/** Вершины ломаной, отражённые по x: вставки сужений симметричны. */
+const mirrorX = (pts: readonly (readonly [number, number])[]) =>
+  pts.map(([x, z]) => [-x, z] as const)
+
+/** Стенки вдоль ломаной pts, сдвинутые в сторону away. */
+const polyWalls = (
+  pts: readonly (readonly [number, number])[],
+  away: readonly [number, number],
+): ColliderDef[] => pts.slice(1).map((p, i) => segmentWall(pts[i]!, p, away))
+
+/**
+ * Тоннель Kenney: блок над дорожкой (z от −0,375 до 0,375, верх 0,3 м) с проходами. openings —
+ * проходы по x на высоте мяча (сняты разрезом модели); остальное — стенки-боксы, над проходами —
+ * перемычка выше мяча.
+ */
+function tunnel(openings: readonly (readonly [number, number])[]): ColliderDef[] {
+  const half = 0.375
+  const top = 0.3
+  const bottom = FLOOR_TOP - 0.05
+  const inner = 0.4
+  const walls: ColliderDef[] = []
+  let x = -inner
+  for (const [x0, x1] of [...openings, [inner, inner] as const]) {
+    if (x0 - x > 1e-3)
+      walls.push({
+        shape: 'box',
+        size: [x0 - x, top - bottom, half * 2],
+        position: [(x + x0) / 2, (top + bottom) / 2, 0],
+        material: 'wall',
+      })
+    x = x1
+  }
+  const lintel = 0.21
+  walls.push({
+    shape: 'box',
+    size: [inner * 2, top - lintel, half * 2],
+    position: [0, (top + lintel) / 2, 0],
+    material: 'wall',
+  })
+  return walls
+}
+
+/** Профили рельефа Kenney вдоль z (подъём над полом), сняты с моделей. */
+export const HILL_ROUND_PROFILE: readonly SlopePoint[] = [
+  [-0.5, 0],
+  [-0.25, 0],
+  [-0.2129, 0.0249],
+  [-0.1733, 0.0456],
+  [-0.1317, 0.062],
+  [-0.0887, 0.0738],
+  [-0.0446, 0.081],
+  [0, 0.0834],
+  [0.0446, 0.081],
+  [0.0887, 0.0738],
+  [0.1317, 0.062],
+  [0.1733, 0.0456],
+  [0.2129, 0.0249],
+  [0.25, 0],
+  [0.5, 0],
+]
+export const HILL_SQUARE_PROFILE: readonly SlopePoint[] = [
+  [-0.5, 0],
+  [-0.25, 0],
+  [-0.125, 0.0834],
+  [0.125, 0.0834],
+  [0.25, 0],
+  [0.5, 0],
+]
+export const CREST_PROFILE: readonly SlopePoint[] = [
+  [-0.5, 0],
+  [-0.25, 0],
+  [-0.125, -0.03],
+  [0.125, -0.03],
+  [0.25, 0],
+  [0.5, 0],
+]
+/** Горб `bump`: плоский верх радиусом 0,15 на 3,3 см, конус до радиуса 0,3. */
+export const BUMP_PROFILE: readonly SlopePoint[] = [
+  [0, 0.0334],
+  [0.15, 0.0334],
+  [0.3, 0],
+]
+
+/** Вставка сужения narrow-round по стороне +x: дуга от бортика к середине (0,233 м от оси). */
+const NARROW_ROUND: readonly (readonly [number, number])[] = [
+  [0.4, -0.5],
+  [0.35, -0.426],
+  [0.309, -0.347],
+  [0.276, -0.263],
+  [0.252, -0.177],
+  [0.238, -0.089],
+  [0.233, 0],
+  [0.238, 0.089],
+  [0.252, 0.177],
+  [0.276, 0.263],
+  [0.309, 0.347],
+  [0.35, 0.426],
+  [0.4, 0.5],
+]
+/** Вставка narrow-block по стороне +x: прямоугольный выступ со срезанными углами. */
+const NARROW_BLOCK: readonly (readonly [number, number])[] = [
+  [0.4, -0.25],
+  [0.25, -0.25],
+  [0.2, -0.2],
+  [0.2, 0.2],
+  [0.25, 0.25],
+  [0.4, 0.25],
+]
+/** Треугольный блок obstacle-triangle у угла (−x, −z); второй — такой же, повёрнутый на 180°. */
+const TRIANGLE: readonly (readonly [number, number])[] = [
+  [-0.03, -0.276],
+  [-0.276, -0.276],
+  [-0.276, -0.03],
+  [-0.03, -0.276],
+]
+const TRIANGLE_INSIDE = [-0.2, -0.2] as const
+/** Ромб obstacle-diamond: вершины на осях в 0,248 м от центра. */
+const DIAMOND: readonly (readonly [number, number])[] = [
+  [0.248, 0],
+  [0, 0.248],
+  [-0.248, 0],
+  [0, -0.248],
+  [0.248, 0],
+]
+
 /** Подъём приподнятых тайлов: верх горки `ramp`. Опор под ними нет — трасса висит «островом». */
 export const RAISED = 0.5
 
@@ -249,6 +409,103 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
     model: model('gap'),
     colliders: [wallX(-1), wallX(1)],
     opening: { halfX: 0.2, halfZ: 0.25 },
+  },
+  // Городские тайлы Kenney (уровни 3–4). Коллайдеры сняты с моделей: карта высот и разрез.
+  /** Тоннель с широким проходом (~35 см на высоте мяча). */
+  'tunnel-wide': {
+    model: model('tunnel-wide'),
+    colliders: [wallX(-1), wallX(1), ...tunnel([[-0.175, 0.175]])],
+  },
+  /** Тоннель с узким проходом (15 см при диаметре мяча 10 см). */
+  'tunnel-narrow': {
+    model: model('tunnel-narrow'),
+    colliders: [wallX(-1), wallX(1), ...tunnel([[-0.075, 0.075]])],
+  },
+  /** Тоннель с двумя проходами по бокам от опоры. */
+  'tunnel-double': {
+    model: model('tunnel-double'),
+    colliders: [
+      wallX(-1),
+      wallX(1),
+      ...tunnel([
+        [-0.29, -0.085],
+        [0.085, 0.29],
+      ]),
+    ],
+  },
+  /** Вал поперёк дорожки: дуга высотой 8,3 см. */
+  'hill-round': {
+    model: model('hill-round'),
+    colliders: [wallX(-1), wallX(1)],
+    slope: HILL_ROUND_PROFILE,
+  },
+  /** Вал с плоским верхом. */
+  'hill-square': {
+    model: model('hill-square'),
+    colliders: [wallX(-1), wallX(1)],
+    slope: HILL_SQUARE_PROFILE,
+  },
+  /** Ложбина поперёк дорожки, глубина 3 см. */
+  crest: {
+    model: model('crest'),
+    colliders: [wallX(-1), wallX(1)],
+    slope: CREST_PROFILE,
+  },
+  /** Круглый горб посередине открытой клетки (без бортиков). */
+  bump: { model: model('bump'), colliders: [], dome: BUMP_PROFILE },
+  /** Два треугольных блока по диагонали, клетка без бортиков. */
+  'obstacle-triangle': {
+    model: model('obstacle-triangle'),
+    colliders: [
+      ...polyWalls(TRIANGLE, TRIANGLE_INSIDE),
+      ...polyWalls(
+        TRIANGLE.map(([x, z]) => [-x, -z] as const),
+        [-TRIANGLE_INSIDE[0], -TRIANGLE_INSIDE[1]],
+      ),
+    ],
+  },
+  /** Ромб посередине клетки без бортиков. */
+  'obstacle-diamond': {
+    model: model('obstacle-diamond'),
+    colliders: polyWalls(DIAMOND, [0, 0]),
+  },
+  /** Дорожка, разделённая стенкой посередине на две полосы. */
+  split: {
+    model: model('split'),
+    colliders: [
+      wallX(-1),
+      wallX(1),
+      { shape: 'box', size: [0.1, h, 1], position: [0, y, 0], material: 'wall' },
+    ],
+  },
+  /** Т-развилка: стенка со стороны +z, выходы в ±x, столбики в углах со стороны −z. */
+  'split-t': {
+    model: model('split-t'),
+    colliders: [
+      wallZ(1),
+      { shape: 'box', size: [WALL_T, h, WALL_T], position: [-0.45, y, -0.45], material: 'wall' },
+      { shape: 'box', size: [WALL_T, h, WALL_T], position: [0.45, y, -0.45], material: 'wall' },
+    ],
+  },
+  /** Плавное сужение до 0,47 м посередине. */
+  'narrow-round': {
+    model: model('narrow-round'),
+    colliders: [
+      wallX(-1),
+      wallX(1),
+      ...polyWalls(NARROW_ROUND, [0.5, 0]),
+      ...polyWalls(mirrorX(NARROW_ROUND), [-0.5, 0]),
+    ],
+  },
+  /** Сужение выступами до 0,4 м на длине 0,5 м. */
+  'narrow-block': {
+    model: model('narrow-block'),
+    colliders: [
+      wallX(-1),
+      wallX(1),
+      ...polyWalls(NARROW_BLOCK, [0.5, 0]),
+      ...polyWalls(mirrorX(NARROW_BLOCK), [-0.5, 0]),
+    ],
   },
   // Приподнятые тайлы: обычная модель Kenney на высоте RAISED, без опор (плейтест 2026-11-30).
   'straight-raised': {

@@ -26,5 +26,44 @@ export const PALETTE = {
   shadow: '#24572c',
 } as const
 
+/**
+ * Палитра городского оформления (тема `city`): серо-голубое небо и дымка, асфальт внизу,
+ * дома светлых тёплых и холодных оттенков, стекло окон.
+ */
+export const CITY_PALETTE = {
+  zenith: '#5f93c4',
+  sky: '#a8c8e0',
+  horizon: '#dfe5ea',
+  below: '#b8bfc6',
+  sun: '#fff1d6',
+  /** Асфальт улиц и площадь под трассой. */
+  ground: '#4c5158',
+  /** Тротуары и дворы кварталов. */
+  pavement: ['#737a83', '#6a7179', '#7b828a'],
+  /** Стены домов. */
+  buildings: ['#d9d2c4', '#c4bba9', '#a9b2bc', '#8f9aa6', '#e4ded2', '#b8aa92', '#7f8a96'],
+  /** Крыши и надстройки. */
+  roof: '#5b6169',
+  /** Стекло окон (вид днём). */
+  glass: '#4d6a87',
+  cloud: '#ffffff',
+  shadow: '#23272d',
+} as const
+
+/** Цвета, общие для обеих тем: небо, фон, тень трассы. */
+export interface SkyPalette {
+  zenith: string
+  sky: string
+  horizon: string
+  below: string
+  sun: string
+  ground: string
+  cloud: string
+  shadow: string
+}
+
+export const skyPaletteFor = (theme: 'park' | 'city'): SkyPalette =>
+  theme === 'city' ? CITY_PALETTE : PALETTE
+
 /** Направление на солнце (не нормировано): совпадает с направленным светом и ореолом на небе. */
 export const SUN_DIRECTION = [0.45, 0.8, 0.35] as const

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "17-crossroads",
+  "name": "Перекрёсток",
+  "par": 3,
+  "strokeLimit": 8,
+  "start": { "cell": [0, 0] },
+  "tiles": [
+    { "type": "end", "cell": [0, 0], "rot": 180 },
+    { "type": "straight", "cell": [0, 1], "rot": 0 },
+    { "type": "split-t", "cell": [0, 2], "rot": 0 },
+    { "type": "end", "cell": [-1, 2], "rot": 270 },
+    { "type": "narrow-block", "cell": [1, 2], "rot": 90 },
+    { "type": "tunnel-narrow", "cell": [2, 2], "rot": 90 },
+    { "type": "hole-round", "cell": [3, 2], "rot": 90 }
+  ],
+  "elements": [
+    {
+      "kind": "obstacle",
+      "model": "block",
+      "cell": [0, 1],
+      "motion": { "type": "rotate", "axis": "y", "period": 2.5 }
+    }
+  ]
+}

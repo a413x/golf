@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { CanvasTexture } from 'three'
 import type { Course } from '../../core/course'
-import { PALETTE } from './palette'
 import { GROUND_Y } from './Scenery'
 
 /** Поле вокруг трассы, м: на нём растекается размытие. */
@@ -16,7 +15,7 @@ const BLUR_M = 0.3
  * Это замена `ContactShadows`: у тайлов Kenney нет нижних граней, и камера снизу их не видит.
  * Рисуется один раз на уровень, в кадре ничего не стоит.
  */
-export function IslandShadow({ course }: { course: Course }) {
+export function IslandShadow({ course, color }: { course: Course; color: string }) {
   const { texture, width, depth, cx, cz } = useMemo(() => {
     const { min, max } = course.bounds
     const width = max[0] - min[0] + MARGIN * 2
@@ -53,7 +52,7 @@ export function IslandShadow({ course }: { course: Course }) {
     <mesh position={[cx, GROUND_Y + 0.03, cz]} rotation-x={-Math.PI / 2} renderOrder={1}>
       <planeGeometry args={[width, depth]} />
       <meshBasicMaterial
-        color={PALETTE.shadow}
+        color={color}
         alphaMap={texture}
         transparent
         opacity={0.3}

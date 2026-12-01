@@ -21,6 +21,7 @@ import type { ColliderDef, SurfaceMaterial } from '../../core/colliders'
 import { cellCenter, degToRad, rotateY } from '../../core/course'
 import { obstaclePose, type Pose } from '../../core/obstacle-motion'
 import { DEBUG_ENABLED } from '../../debug/flag'
+import { applyTheme, useLevelTheme } from '../theme'
 import { usePhysicsConfig } from '../usePhysicsConfig'
 import { buildObstacleObject } from './obstacle-model'
 import {
@@ -41,8 +42,10 @@ type Materials = Set<Material>
 
 function Model({ def, materials }: { def: ObstacleModel; materials?: Materials }) {
   const { scene } = useGLTF(url(def.path))
+  const theme = useLevelTheme()
   const object = useMemo(() => {
     const o = buildObstacleObject(scene, def)
+    applyTheme(o, theme)
     if (materials) {
       // Свои копии материалов: прозрачность не должна задеть другие модели из того же GLB.
       o.traverse((child) => {
@@ -56,7 +59,7 @@ function Model({ def, materials }: { def: ObstacleModel; materials?: Materials }
       })
     }
     return o
-  }, [scene, def, materials])
+  }, [scene, def, materials, theme])
   return <primitive object={object} />
 }
 

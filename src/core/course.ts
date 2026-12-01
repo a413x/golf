@@ -68,6 +68,11 @@ export interface CourseTileDef extends TileDef {
    * под ним боксы-страховка, как у лунки.
    */
   opening?: { halfX: number; halfZ: number }
+  /**
+   * Круглый горб посередине клетки (Kenney `bump`): радиальный профиль `[r, подъём]` по возрастанию r,
+   * подъём на последнем радиусе — 0. Дальше до краёв клетки ровный пол.
+   */
+  dome?: readonly SlopePoint[]
 }
 
 export interface PlacedTile {
@@ -86,6 +91,8 @@ export interface PlacedTile {
   slope?: readonly SlopePoint[]
   /** Проём в полу (тайл `gap`): полуразмеры по мировым x и z, уже с учётом поворота. */
   opening?: { halfX: number; halfZ: number }
+  /** Радиальный профиль горба (тайл `bump`). */
+  dome?: readonly SlopePoint[]
 }
 
 export interface PlacedHole {
@@ -178,6 +185,9 @@ function floorBox(x0: number, z0: number, x1: number, z1: number, elevation = 0)
   }
 }
 
+/** Вершин на кольце горба (кратно 4: четверть кольца на угол клетки). */
+const DOME_SEGMENTS = 16
+
 /** Подъём пола горки над FLOOR_TOP в точке локальной z (линейно между точками профиля). */
 export function slopeRise(profile: readonly SlopePoint[], z: number): number {
   const first = profile[0]!
@@ -244,6 +254,47 @@ class FloorMeshBuilder {
       const p0 = profile[i - 1]!
       const p1 = profile[i]!
       this.quad(at(-h, p0), at(h, p0), at(h, p1), at(-h, p1))
+    }
+  }
+
+  /**
+   * Клетка с круглым горбом: центральная вершина, кольца по профилю (по DOME_SEGMENTS вершин)
+   * и треугольники от внешнего кольца к углам клетки. Новых вершин на сторонах клетки нет.
+   */
+  dome([cx, , cz]: Vec3, y: number, profile: readonly SlopePoint[]) {
+    const n = DOME_SEGMENTS
+    const ring = (r: number, rise: number) =>
+      Array.from({ length: n }, (_, i): P3 => {
+        const a = (i / n) * Math.PI * 2
+        return [cx + Math.cos(a) * r, y + rise, cz + Math.sin(a) * r]
+      })
+    const center: P3 = [cx, y + profile[0]![1], cz]
+    let inner = profile[0]![0] > 0 ? ring(profile[0]![0], profile[0]![1]) : null
+    if (inner) for (let i = 0; i < n; i++) this.triangle(center, inner[i]!, inner[(i + 1) % n]!)
+    for (let k = 1; k < profile.length; k++) {
+      const outer = ring(profile[k]![0], profile[k]![1])
+      if (inner)
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n
+          this.quad(inner[i]!, outer[i]!, outer[j]!, inner[j]!)
+        }
+      else for (let i = 0; i < n; i++) this.triangle(center, outer[i]!, outer[(i + 1) % n]!)
+      inner = outer
+    }
+    // От внешнего кольца к углам клетки: каждый угол берёт четверть кольца, стороны клетки —
+    // треугольник из двух углов и вершины кольца напротив середины стороны.
+    const h = TILE_SIZE / 2
+    const corners: P3[] = [
+      [cx + h, y, cz + h],
+      [cx - h, y, cz + h],
+      [cx - h, y, cz - h],
+      [cx + h, y, cz - h],
+    ]
+    const q = n / 4
+    for (let c = 0; c < 4; c++) {
+      for (let i = c * q; i < (c + 1) * q; i++)
+        this.triangle(corners[c]!, inner![i]!, inner![(i + 1) % n]!)
+      this.triangle(corners[c]!, corners[(c + 1) % 4]!, inner![((c + 1) * q) % n]!)
     }
   }
 
@@ -399,9 +450,10 @@ export function buildCourse(
       }
       placed.slope = def.slope
       mesh.slope(position, yaw, lift + FLOOR_TOP, def.slope)
-      // Горка, которая начинается и кончается на уровне пола (трамплин): под ней обычный
-      // бокс-страховка ровного пола.
-      if (def.slope[0]![1] === 0 && def.slope[def.slope.length - 1]![1] === 0) {
+      // Рельеф, который начинается и кончается на уровне пола и не уходит ниже него (трамплин,
+      // холм): под ним обычный бокс-страховка ровного пола. Под ложбиной бокс лёг бы выше её дна.
+      const flatEnds = def.slope[0]![1] === 0 && def.slope[def.slope.length - 1]![1] === 0
+      if (flatEnds && def.slope.every(([, rise]) => rise >= 0)) {
         const cells = floorCells.get(lift) ?? []
         cells.push(tile.cell)
         floorCells.set(lift, cells)
@@ -411,6 +463,12 @@ export function buildCourse(
       const center: Vec3 = [position[0] + local[0], 0, position[2] + local[2]]
       holes.push(buildHole(position, center))
       mesh.cellWithOpening(position, center, HOLE.halfOpening, HOLE.halfOpening, lift + FLOOR_TOP)
+    } else if (def.dome) {
+      placed.dome = def.dome
+      mesh.dome(position, lift + FLOOR_TOP, def.dome)
+      const cells = floorCells.get(lift) ?? []
+      cells.push(tile.cell)
+      floorCells.set(lift, cells)
     } else if (def.opening) {
       const turned = Math.abs(Math.sin(yaw)) > 0.5
       const opening = turned
@@ -488,6 +546,8 @@ export function floorHeightAt(course: Pick<Course, 'tiles'>, x: number, z: numbe
     const inside = Math.abs(x - tile.position[0]) < halfX && Math.abs(z - tile.position[2]) < halfZ
     return inside ? null : base
   }
+  if (tile.dome)
+    return base + slopeRise(tile.dome, Math.hypot(x - tile.position[0], z - tile.position[2]))
   if (!tile.slope) return base
   const [, , lz] = rotateY([x - tile.position[0], 0, z - tile.position[2]], -tile.yaw)
   return base + slopeRise(tile.slope, lz)

@@ -6,7 +6,8 @@ import type { Vec3 } from '../core/math'
 import { DEFAULT_PHYSICS_CONFIG } from '../core/physics-config'
 import { DEBUG_ENABLED, EXPOSE_API, PHYSICS_DEBUG_DEFAULT } from '../debug/flag'
 import { events } from '../events'
-import { currentLevels, gameStore, useGame } from '../stores/game'
+import { currentLevels, gameStore, levelSets, useGame } from '../stores/game'
+import { ThemeContext } from './theme'
 import { Ball } from './Ball'
 import { placeBall, useBallHandle, type BallHandle } from './ball-handle'
 import { FollowCamera } from './camera/FollowCamera'
@@ -107,6 +108,7 @@ export function Game() {
   const setIndex = useGame((s) => s.setIndex)
   const holes = currentLevels({ setIndex })
   const level = holes[levelIndex] ?? holes[0]!
+  const theme = levelSets[setIndex]?.theme ?? 'park'
   const course = useMemo(
     () => buildCourse(level, TILE_CATALOG, DEFAULT_PHYSICS_CONFIG.ball.radius),
     [level],
@@ -169,35 +171,37 @@ export function Game() {
           gl.debug.checkShaderErrors = import.meta.env.DEV
         }}
       >
-        <SceneEnvironment course={course} />
-        <Suspense fallback={null}>
-          {/* Фиксированный шаг 1/60 с аккумулятором: физика не зависит от частоты кадров (N-11). */}
-          <Physics
-            timeStep={1 / 60}
-            interpolate
-            paused={paused}
-            gravity={[0, -config.world.gravity, 0]}
-            debug={physicsDebug}
-          >
-            <LevelClock clock={clock} />
-            <Level key={level.id} course={course} ball={ball} />
-            <Elements key={`e-${level.id}`} ctx={ctx} />
-            <Ball
-              handle={ball}
-              start={course.start}
-              killY={KILL_Y}
-              floorAt={floorAt}
-              onStopped={onStopped}
-              onOut={onOut}
-            />
-          </Physics>
-          {/* Внутри Suspense: прогрев после загрузки моделей уровня. */}
-          <Prewarm token={`${level.id}:${loads}`} />
-        </Suspense>
-        <Shooter ball={ball} />
-        <FollowCamera key={loads} ball={ball} initialYaw={course.cameraYaw} overview={overview} />
-        <BallTrail target={ball.mesh} width={0.3} />
-        <Particles ballRef={ball.mesh} />
+        <ThemeContext.Provider value={theme}>
+          <SceneEnvironment course={course} theme={theme} />
+          <Suspense fallback={null}>
+            {/* Фиксированный шаг 1/60 с аккумулятором: физика не зависит от частоты кадров (N-11). */}
+            <Physics
+              timeStep={1 / 60}
+              interpolate
+              paused={paused}
+              gravity={[0, -config.world.gravity, 0]}
+              debug={physicsDebug}
+            >
+              <LevelClock clock={clock} />
+              <Level key={level.id} course={course} ball={ball} />
+              <Elements key={`e-${level.id}`} ctx={ctx} />
+              <Ball
+                handle={ball}
+                start={course.start}
+                killY={KILL_Y}
+                floorAt={floorAt}
+                onStopped={onStopped}
+                onOut={onOut}
+              />
+            </Physics>
+            {/* Внутри Suspense: прогрев после загрузки моделей уровня. */}
+            <Prewarm token={`${level.id}:${loads}`} />
+          </Suspense>
+          <Shooter ball={ball} />
+          <FollowCamera key={loads} ball={ball} initialYaw={course.cameraYaw} overview={overview} />
+          <BallTrail target={ball.mesh} width={0.3} />
+          <Particles ballRef={ball.mesh} />
+        </ThemeContext.Provider>
       </Canvas>
       {DEBUG_ENABLED && (
         <Suspense fallback={null}>

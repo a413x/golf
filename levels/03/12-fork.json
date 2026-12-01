@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "12-fork",
+  "name": "Развилка",
+  "par": 3,
+  "strokeLimit": 8,
+  "start": { "cell": [0, 0] },
+  "tiles": [
+    { "type": "end", "cell": [0, 0], "rot": 180 },
+    { "type": "straight", "cell": [0, 1], "rot": 0 },
+    { "type": "split", "cell": [0, 2], "rot": 0 },
+    { "type": "split", "cell": [0, 3], "rot": 0 },
+    { "type": "straight", "cell": [0, 4], "rot": 0 },
+    { "type": "split-t", "cell": [0, 5], "rot": 0 },
+    { "type": "straight", "cell": [-1, 5], "rot": 90 },
+    { "type": "hole-round", "cell": [-2, 5], "rot": 270 },
+    { "type": "end", "cell": [1, 5], "rot": 90 }
+  ],
+  "elements": []
+}

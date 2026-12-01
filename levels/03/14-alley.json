@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "14-alley",
+  "name": "Переулок",
+  "par": 3,
+  "strokeLimit": 8,
+  "start": { "cell": [0, 0] },
+  "tiles": [
+    { "type": "end", "cell": [0, 0], "rot": 180 },
+    { "type": "narrow-round", "cell": [0, 1], "rot": 0 },
+    { "type": "crest", "cell": [0, 2], "rot": 0 },
+    { "type": "skew-corner", "cell": [0, 3], "rot": 0 },
+    { "type": "narrow-block", "cell": [-1, 3], "rot": 90 },
+    { "type": "bump", "cell": [-2, 3], "rot": 0 },
+    { "type": "hole-round", "cell": [-3, 3], "rot": 270 }
+  ],
+  "elements": [
+    { "kind": "water", "from": [-2, 2], "to": [-2, 2] },
+    { "kind": "water", "from": [-2, 4], "to": [-2, 4] }
+  ]
+}

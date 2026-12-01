@@ -4,7 +4,9 @@ import { Suspense, useLayoutEffect, useMemo, useRef } from 'react'
 import { NeutralToneMapping, Object3D, Vector3, type DirectionalLight } from 'three'
 import type { Course } from '../core/course'
 import { AdaptiveQuality } from './AdaptiveQuality'
-import { PALETTE, SUN_DIRECTION } from './sky/palette'
+import type { LevelTheme } from '../core/level-schema'
+import { CityScenery } from './sky/CityScenery'
+import { skyPaletteFor, SUN_DIRECTION } from './sky/palette'
 import { IslandShadow } from './sky/IslandShadow'
 import { Scenery } from './sky/Scenery'
 import { SkyDome } from './sky/SkyDome'
@@ -96,27 +98,33 @@ function Sun({ bounds }: { bounds: Bounds }) {
  *
  * - освещение и отражения — локальный HDR через `Environment` (фон им не рисуем);
  * - солнце с тенями под размер трассы;
- * - небо — градиент своей палитры, туман, долина с холмами далеко внизу;
+ * - небо — градиент палитры темы, туман; внизу долина с холмами (парк) или город (`city`);
  * - мягкая тень «острова» трассы на земле (`IslandShadow`, вместо `ContactShadows`);
  * - адаптивное качество по FPS.
  */
-export function SceneEnvironment({ course }: { course: Course }) {
+export function SceneEnvironment({ course, theme }: { course: Course; theme: LevelTheme }) {
   useToneMapping()
   const { bounds } = course
   const cx = (bounds.min[0] + bounds.max[0]) / 2
   const cz = (bounds.min[2] + bounds.max[2]) / 2
+  const radius = Math.hypot(bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]) / 2
+  const palette = skyPaletteFor(theme)
 
   return (
     <>
-      <color attach="background" args={[PALETTE.horizon]} />
-      <fog attach="fog" args={[PALETTE.horizon, FOG_NEAR, FOG_FAR]} />
-      <Suspense fallback={<hemisphereLight args={[PALETTE.sky, PALETTE.ground, 1.2]} />}>
+      <color attach="background" args={[palette.horizon]} />
+      <fog attach="fog" args={[palette.horizon, FOG_NEAR, FOG_FAR]} />
+      <Suspense fallback={<hemisphereLight args={[palette.sky, palette.ground, 1.2]} />}>
         <Environment files={HDR_URL} environmentIntensity={0.4} />
       </Suspense>
       <Sun bounds={bounds} />
-      <SkyDome />
-      <Scenery center={[cx, cz]} />
-      <IslandShadow course={course} />
+      <SkyDome palette={palette} />
+      {theme === 'city' ? (
+        <CityScenery center={[cx, cz]} radius={radius} />
+      ) : (
+        <Scenery center={[cx, cz]} />
+      )}
+      <IslandShadow course={course} color={palette.shadow} />
       <AdaptiveQuality />
     </>
   )

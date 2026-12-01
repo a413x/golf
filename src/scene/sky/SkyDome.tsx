@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { BackSide, Color, ShaderMaterial, Vector3 } from 'three'
-import { PALETTE, SUN_DIRECTION } from './palette'
+import { SUN_DIRECTION, type SkyPalette } from './palette'
 
 const vertexShader = /* glsl */ `
   varying vec3 vDir;
@@ -39,16 +39,16 @@ const fragmentShader = /* glsl */ `
  * Купол радиусом 150 м с центром в начале координат: камера не отходит от трассы дальше 12 м,
  * так что купол всегда вокруг неё; рисуется на дальней плоскости и без тумана.
  */
-export function SkyDome() {
+export function SkyDome({ palette }: { palette: SkyPalette }) {
   const material = useMemo(
     () =>
       new ShaderMaterial({
         uniforms: {
-          zenith: { value: new Color(PALETTE.zenith) },
-          sky: { value: new Color(PALETTE.sky) },
-          horizon: { value: new Color(PALETTE.horizon) },
-          below: { value: new Color(PALETTE.below) },
-          sunColor: { value: new Color(PALETTE.sun) },
+          zenith: { value: new Color(palette.zenith) },
+          sky: { value: new Color(palette.sky) },
+          horizon: { value: new Color(palette.horizon) },
+          below: { value: new Color(palette.below) },
+          sunColor: { value: new Color(palette.sun) },
           sunDir: { value: new Vector3(...SUN_DIRECTION).normalize() },
         },
         vertexShader,
@@ -58,7 +58,7 @@ export function SkyDome() {
         fog: false,
         toneMapped: false,
       }),
-    [],
+    [palette],
   )
   return (
     <mesh material={material} renderOrder={-1} frustumCulled={false} scale={150}>

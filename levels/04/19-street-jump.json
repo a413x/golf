@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "19-street-jump",
+  "name": "Через улицу",
+  "par": 3,
+  "strokeLimit": 8,
+  "start": { "cell": [0, 0] },
+  "tiles": [
+    { "type": "end", "cell": [0, 0], "rot": 180 },
+    { "type": "straight", "cell": [0, 1], "rot": 0 },
+    { "type": "jump", "cell": [0, 2], "rot": 0 },
+    { "type": "straight", "cell": [0, 4], "rot": 0 },
+    { "type": "obstacle-diamond", "cell": [0, 5], "rot": 0 },
+    { "type": "straight", "cell": [0, 6], "rot": 0 },
+    { "type": "hole-round", "cell": [0, 7], "rot": 0 }
+  ],
+  "elements": []
+}

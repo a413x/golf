@@ -7,6 +7,7 @@ import { collisionGroupsFor, FLOOR_COLLISION_GROUPS } from './collision-groups'
 import { usePhysicsConfig } from './usePhysicsConfig'
 import { HoleDecor } from './HoleDecor'
 import { ALL_MODELS, TILE_CATALOG } from './tiles/catalog'
+import { applyTheme, useLevelTheme } from './theme'
 import type { BallHandle } from './ball-handle'
 
 const base = import.meta.env.BASE_URL
@@ -17,14 +18,16 @@ ALL_MODELS.forEach((m) => useGLTF.preload(url(m)))
 /** Модель Kenney. Сцена GLTF клонируется: один тайл может стоять в нескольких клетках. */
 function Model({ path }: { path: string }) {
   const { scene } = useGLTF(url(path))
+  const theme = useLevelTheme()
   const clone = useMemo(() => {
     const c = scene.clone(true)
     c.traverse((o) => {
       o.castShadow = true
       o.receiveShadow = true
     })
+    applyTheme(c, theme)
     return c
-  }, [scene])
+  }, [scene, theme])
   return <primitive object={clone} />
 }
 

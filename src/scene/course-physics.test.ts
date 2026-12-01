@@ -131,10 +131,10 @@ function maxLift(course: Course, speed: number) {
     const u = ball.linvel()
     // Дальше — проём лунки или отскок от бортика: там вертикальное движение законно.
     const nearHole = Math.hypot(p.x - hole[0], p.z - hole[2]) < 0.25
-    // Горки проверяются отдельно (booster-physics.test.ts): на них замер заканчивается.
+    // Горки и рельеф (валы, горб) проверяются отдельно: на них замер заканчивается.
     const cell = [Math.round(p.x), Math.round(p.z)]
     const onSlope = course.tiles.some(
-      (t) => t.slope && t.cell[0] === cell[0] && t.cell[1] === cell[1],
+      (t) => (t.slope || t.dome) && t.cell[0] === cell[0] && t.cell[1] === cell[1],
     )
     if (u.z <= 0.05 || Math.abs(u.x) > 0.05 || nearHole || onSlope) break
     const l = p.y - (FLOOR_TOP + R)
@@ -201,7 +201,8 @@ describe('бортики держат удар максимальной силы
     // падает в обрыв между островами (проверяется в jump-physics.test.ts), с тайлов без бортиков
     // (`open`, `hole-open`, приподнятые без бортиков) — падает с края.
     .filter((l) => !l.elements.some((e) => e.kind === 'water'))
-    .filter((l) => !l.tiles.some((t) => t.type === 'jump'))
+    // Валы (склон ~34°) на максимальной силе работают как трамплин (city-tiles-physics.test.ts).
+    .filter((l) => !l.tiles.some((t) => ['jump', 'hill-round', 'hill-square'].includes(t.type)))
     .filter((l) => l.tiles.every((t) => TILE_CATALOG[t.type]!.colliders.some(isWall)))
 
   it.each(levels.map((l) => [l.id, l] as const))(

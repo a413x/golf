@@ -18,7 +18,7 @@ import { PALETTE } from './palette'
 export const GROUND_Y = -7
 
 /** Детерминированный ГСЧ (mulberry32): пейзаж одинаковый при каждом запуске. */
-function rng(seed: number) {
+export function rng(seed: number) {
   let a = seed >>> 0
   return () => {
     a = (a + 0x6d2b79f5) >>> 0
@@ -38,7 +38,7 @@ const UP = new Vector3(0, 1, 0)
  * Готовит кусок пейзажа к склейке: без индексов (плоские нормали, low-poly),
  * без UV, с цветом вершин и с перенесённой в вершины трансформацией.
  */
-function piece(
+export function piece(
   geo: BufferGeometry,
   color: string,
   position: [number, number, number],
@@ -125,7 +125,8 @@ function buildTerrain(rand: () => number) {
   return geo
 }
 
-const pick = <T,>(list: readonly T[], rand: () => number) => list[Math.floor(rand() * list.length)]!
+export const pick = <T,>(list: readonly T[], rand: () => number) =>
+  list[Math.floor(rand() * list.length)]!
 
 /** Вся долина одной геометрией: земля, холмы, деревья, облака — один draw call. */
 function buildScenery() {
@@ -178,7 +179,15 @@ function buildScenery() {
     )
   }
 
-  // Облака: гроздья приплюснутых многогранников высоко в небе.
+  addClouds(parts, rand, PALETTE.cloud)
+
+  const merged = mergeGeometries(parts)
+  parts.forEach((p) => p.dispose())
+  return merged
+}
+
+/** Облака: гроздья приплюснутых многогранников высоко в небе. */
+export function addClouds(parts: BufferGeometry[], rand: () => number, color: string) {
   for (let i = 0; i < 9; i++) {
     const angle = (i / 9) * Math.PI * 2 + rand()
     const dist = 35 + rand() * 30
@@ -191,7 +200,7 @@ function buildScenery() {
       parts.push(
         piece(
           new IcosahedronGeometry(1, 0),
-          PALETTE.cloud,
+          color,
           [cx + (k - puffs / 2) * 2 + rand(), cy + rand() * 0.8, cz + (rand() - 0.5) * 2],
           [r * 1.3, r * 0.7, r],
           rand() * Math.PI,
@@ -199,10 +208,6 @@ function buildScenery() {
       )
     }
   }
-
-  const merged = mergeGeometries(parts)
-  parts.forEach((p) => p.dispose())
-  return merged
 }
 
 /**
