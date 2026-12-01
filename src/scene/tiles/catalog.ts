@@ -80,31 +80,26 @@ export const LID_GAP = 0.16
 const LID_T = 0.3
 const LID_WIDTH = 0.8
 
-/** Потолок над горкой: наклонные боксы над каждым отрезком профиля, на LID_GAP над полом. */
-function slopeLid(profile: readonly SlopePoint[]): ColliderDef[] {
-  const boxes: ColliderDef[] = []
-  const off = LID_GAP + LID_T / 2
-  for (let i = 1; i < profile.length; i++) {
-    const [z0, y0] = profile[i - 1]!
-    const [z1, y1] = profile[i]!
-    const len = Math.hypot(z1 - z0, y1 - y0)
-    if (len < 1e-6) continue
-    const angle = Math.atan2(y1 - y0, z1 - z0)
-    // Нормаль к склону вверх: (0, cos, −sin); центр потолка — над серединой отрезка.
-    boxes.push({
-      shape: 'box',
-      size: [LID_WIDTH, LID_T, len + 0.01],
-      position: [
-        0,
-        FLOOR_TOP + (y0 + y1) / 2 + off * Math.cos(angle),
-        (z0 + z1) / 2 - off * Math.sin(angle),
-      ],
-      rotation: [-angle, 0, 0],
-      material: 'green',
-    })
+/**
+ * Потолок над горкой — ровный, на высоте потолка площадки (верх профиля + LID_GAP), а не вдоль
+ * склона. На подъёме он так же ловит мяч, слетевший с гребня. Потолок вдоль склона на спуске
+ * мешал: быстрый мяч честно взлетает с гребня, бился о потолок, терял скорость и «прилипал»
+ * к склону (плейтест). Под ровным потолком мяч летит по своей траектории.
+ */
+function rampLid(profile: readonly SlopePoint[]): ColliderDef {
+  return {
+    shape: 'box',
+    size: [LID_WIDTH, LID_T, 1],
+    position: [0, FLOOR_TOP + profileTop(profile) + LID_GAP + LID_T / 2, 0],
+    material: 'green',
   }
-  return boxes
 }
+
+/** Верх ровного потолка горки: бортики горки поднимаются до него, мяч под потолком не вылетит вбок. */
+const rampLidTop = (profile: readonly SlopePoint[]) =>
+  FLOOR_TOP + profileTop(profile) + LID_GAP + LID_T
+
+const profileTop = (profile: readonly SlopePoint[]) => profile[profile.length - 1]![1]
 
 /** Потолок над ровным приподнятым тайлом. */
 const flatLid = (): ColliderDef => ({
@@ -151,7 +146,8 @@ export const RAISED = 0.5
 
 /**
  * Бортики горки вдоль z по обеим сторонам: по кускам профиля, каждый кусок — вертикальный бокс
- * от пола в начале куска (с запасом вниз) до верха бортика над полом в его конце.
+ * от пола в начале куска (с запасом вниз) до ровного потолка горки: мяч, слетевший с гребня на спуске,
+ * летит под потолком и не выпрыгивает вбок. Выше видимого бортика они невидимы, как у приподнятых тайлов.
  */
 function slopeWalls(profile: readonly SlopePoint[], pieces = 5): ColliderDef[] {
   const walls: ColliderDef[] = []
@@ -159,7 +155,7 @@ function slopeWalls(profile: readonly SlopePoint[], pieces = 5): ColliderDef[] {
     const z0 = -0.5 + i / pieces
     const z1 = z0 + 1 / pieces
     const bottom = FLOOR_TOP + slopeRise(profile, z0) - 0.05
-    const top = WALL_TOP + slopeRise(profile, z1)
+    const top = rampLidTop(profile)
     for (const side of [-1, 1]) {
       walls.push({
         shape: 'box',
@@ -218,7 +214,7 @@ export const TILE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   /** Горка: подъём на RAISED вдоль +z, дальше — приподнятые тайлы. Вниз — rot 180. */
   ramp: {
     model: model('ramp'),
-    colliders: [...slopeWalls(RAMP_PROFILE), ...slopeLid(RAMP_PROFILE)],
+    colliders: [...slopeWalls(RAMP_PROFILE), rampLid(RAMP_PROFILE)],
     slope: RAMP_PROFILE,
   },
   // Приподнятые тайлы: обычная модель Kenney на высоте RAISED, без опор (плейтест 2026-11-30).

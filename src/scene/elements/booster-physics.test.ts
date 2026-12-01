@@ -266,6 +266,28 @@ describe('стыки горки с ровным полом (N-21)', () => {
     expect(reached, `мяч в ${JSON.stringify(tw.ball.translation())}`).toBe(true)
   })
 
+  // Плейтест: на спуске быстрый мяч бился о потолок вдоль склона и «прилипал» к горке.
+  it.each([6, 9, 12])(
+    'вниз с площадки %d м/с: мяч слетает с гребня, не теряя скорости',
+    (speed) => {
+      const tw = makeCourseWorld(course)
+      const z = 3
+      tw.ball.setTranslation({ x: -3.2, y: floorHeightAt(course, -3.2, z)! + R, z }, true)
+      for (let i = 0; i < 5; i++) tw.step()
+      tw.ball.setLinvel({ x: speed, y: 0, z: 0 }, true)
+      tw.ball.setAngvel({ x: 0, y: 0, z: -speed / R }, true)
+      let slowest = Infinity
+      for (let i = 0; i < 60 && tw.ball.translation().x < -1.5; i++) {
+        tw.step()
+        const p = tw.ball.translation()
+        if (p.x > -2.5) slowest = Math.min(slowest, tw.ball.linvel().x)
+      }
+      // Мяч летит над горкой и приземляется на склон, при касании теряя немного скорости.
+      // С потолком вдоль склона было 0,3–0,4: удар о потолок гасил большую часть скорости.
+      expect(slowest / speed).toBeGreaterThan(0.8)
+    },
+  )
+
   it.each([0.3, 1, 2])(
     'вниз с площадки %d м/с: съезжает без подскоков до ровного пола',
     (speed) => {
