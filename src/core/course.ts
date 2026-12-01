@@ -33,6 +33,13 @@ export const HOLE = {
  */
 export const FLOOR_SINK = 0.02
 
+/**
+ * Невидимый потолок полёта: центр мяча не поднимается выше этой высоты над полом своей клетки, м
+ * (`capFlight` в core/ball-motion.ts). Мяч честно прыгает с трамплина, но сильный удар не уносит
+ * его с острова. Бортики всех тайлов невидимо продлены выше потолка (каталог тайлов).
+ */
+export const FLIGHT_CEILING = 0.45
+
 /** Ниже этой высоты мяч считается вылетевшим за трассу. */
 export const KILL_Y = -1
 
@@ -62,6 +69,12 @@ export interface CourseTileDef extends TileDef {
    * граничит с водой, вода рисуется и под ним — в вырезах модели видна вода, а не пустота.
    */
   partialFloor?: boolean
+  /**
+   * Проём в полу по центру клетки (Kenney `gap`): полуразмеры по локальным x и z, до поворота.
+   * Под проёмом пустота — мяч проваливается ниже KILL_Y (аут). Пол вокруг — в общей сетке,
+   * под ним боксы-страховка, как у лунки.
+   */
+  opening?: { halfX: number; halfZ: number }
 }
 
 export interface PlacedTile {
@@ -78,6 +91,8 @@ export interface PlacedTile {
   colliders: ColliderDef[]
   /** Профиль пола горки, если тайл — горка. */
   slope?: readonly SlopePoint[]
+  /** Проём в полу (тайл `gap`): полуразмеры по мировым x и z, уже с учётом поворота. */
+  opening?: { halfX: number; halfZ: number }
 }
 
 export interface PlacedHole {
@@ -240,10 +255,10 @@ class FloorMeshBuilder {
   }
 
   /**
-   * Клетка с квадратным проёмом: кольцо из 8 треугольников между углами клетки и углами
-   * проёма. Новых вершин на сторонах клетки нет, поэтому с соседями нет Т-стыков.
+   * Клетка с прямоугольным проёмом (полуразмеры ax, az): кольцо из 8 треугольников между углами
+   * клетки и углами проёма. Новых вершин на сторонах клетки нет, поэтому с соседями нет Т-стыков.
    */
-  cellWithOpening([cx, , cz]: Vec3, [hx, , hz]: Vec3, a: number, y: number) {
+  cellWithOpening([cx, , cz]: Vec3, [hx, , hz]: Vec3, ax: number, az: number, y: number) {
     const h = TILE_SIZE / 2
     const outer: P3[] = [
       [cx - h, y, cz - h],
@@ -252,10 +267,10 @@ class FloorMeshBuilder {
       [cx - h, y, cz + h],
     ]
     const inner: P3[] = [
-      [hx - a, y, hz - a],
-      [hx + a, y, hz - a],
-      [hx + a, y, hz + a],
-      [hx - a, y, hz + a],
+      [hx - ax, y, hz - az],
+      [hx + ax, y, hz - az],
+      [hx + ax, y, hz + az],
+      [hx - ax, y, hz + az],
     ]
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4
@@ -309,6 +324,32 @@ export function buildHole(cellPos: Vec3, center: Vec3): PlacedHole {
 }
 
 /**
+ * Боксы-страховка пола клетки с проёмом (тайл `gap`): полосы во всю ширину перед проёмом и за ним
+ * и две вставки по бокам, опущенные на FLOOR_SINK под сетку, как у ровного пола.
+ */
+function openingFloorBoxes(
+  cellPos: Vec3,
+  { halfX, halfZ }: { halfX: number; halfZ: number },
+): Box[] {
+  const half = TILE_SIZE / 2
+  const [cx, lift, cz] = cellPos
+  const top = lift + FLOOR_TOP - FLOOR_SINK
+  const bottom = top - FLOOR_THICKNESS
+  const box = (x0: number, x1: number, z0: number, z1: number): Box => ({
+    shape: 'box',
+    size: [x1 - x0, top - bottom, z1 - z0],
+    position: [(x0 + x1) / 2, (top + bottom) / 2, (z0 + z1) / 2],
+    material: 'green',
+  })
+  return [
+    box(cx - half, cx + half, cz - half, cz - halfZ),
+    box(cx - half, cx + half, cz + halfZ, cz + half),
+    box(cx - half, cx - halfX, cz - halfZ, cz + halfZ),
+    box(cx + halfX, cx + half, cz - halfZ, cz + halfZ),
+  ]
+}
+
+/**
  * Мяч в стакане какой-нибудь лунки: центр внутри проёма и ниже верха пола. Дублирует сенсор:
  * если мяч остановился раньше, чем пришло событие сенсора, попадание всё равно засчитается.
  */
@@ -334,6 +375,8 @@ export function buildCourse(
   /** Ровные клетки по высоте подъёма: боксы-страховка объединяются только на одной высоте. */
   const floorCells = new Map<number, Cell[]>()
   const holes: PlacedHole[] = []
+  /** Боксы-страховка вокруг проёмов тайлов `gap`. */
+  const openingFloors: Box[] = []
   const occupied = new Set<string>()
   const mesh = new FloorMeshBuilder()
 
@@ -363,11 +406,26 @@ export function buildCourse(
       }
       placed.slope = def.slope
       mesh.slope(position, yaw, lift + FLOOR_TOP, def.slope)
+      // Горка, которая начинается и кончается на уровне пола (трамплин): под ней обычный
+      // бокс-страховка ровного пола.
+      if (def.slope[0]![1] === 0 && def.slope[def.slope.length - 1]![1] === 0) {
+        const cells = floorCells.get(lift) ?? []
+        cells.push(tile.cell)
+        floorCells.set(lift, cells)
+      }
     } else if (def.hole) {
       const local = rotateY(def.hole.position, yaw)
       const center: Vec3 = [position[0] + local[0], 0, position[2] + local[2]]
       holes.push(buildHole(position, center))
-      mesh.cellWithOpening(position, center, HOLE.halfOpening, lift + FLOOR_TOP)
+      mesh.cellWithOpening(position, center, HOLE.halfOpening, HOLE.halfOpening, lift + FLOOR_TOP)
+    } else if (def.opening) {
+      const turned = Math.abs(Math.sin(yaw)) > 0.5
+      const opening = turned
+        ? { halfX: def.opening.halfZ, halfZ: def.opening.halfX }
+        : { halfX: def.opening.halfX, halfZ: def.opening.halfZ }
+      placed.opening = opening
+      mesh.cellWithOpening(position, position, opening.halfX, opening.halfZ, lift + FLOOR_TOP)
+      openingFloors.push(...openingFloorBoxes(position, opening))
     } else if ((def.floor ?? 'full') === 'full') {
       const cells = floorCells.get(lift) ?? []
       cells.push(tile.cell)
@@ -380,6 +438,7 @@ export function buildCourse(
   const startTile = tiles.find((t) => sameCell(t.cell, level.start.cell))
   if (!startTile) throw new CourseError(`${level.id}: старт вне трассы`)
   if (startTile.slope) throw new CourseError(`${level.id}: старт на горке`)
+  if (startTile.opening) throw new CourseError(`${level.id}: старт над обрывом`)
 
   const [sx, sLift, sz] = startTile.position
   const start: Vec3 = [sx, sLift + FLOOR_TOP + level.start.height + ballRadius, sz]
@@ -406,9 +465,12 @@ export function buildCourse(
 
   return {
     tiles,
-    floors: [...floorCells].flatMap(([lift, cells]) =>
-      mergeCells(cells).map((r) => floorBox(...r, lift)),
-    ),
+    floors: [
+      ...[...floorCells].flatMap(([lift, cells]) =>
+        mergeCells(cells).map((r) => floorBox(...r, lift)),
+      ),
+      ...openingFloors,
+    ],
     floorMesh: { vertices: mesh.vertices, indices: mesh.indices },
     holes,
     start,
@@ -423,11 +485,33 @@ const sameCell = (a: Cell, b: Cell) => a[0] === b[0] && a[1] === b[1]
  * Высота верха пола трассы в точке (x, z): с учётом подъёма тайла и профиля горки.
  * null — в клетке нет тайла. Проём лунки не учитывается.
  */
+/**
+ * Высота невидимого потолка полёта над клеткой (null — клетки нет): основание клетки плюс подъём
+ * пола на более высоком её краю (у горки — верх) плюс FLIGHT_CEILING. Над проёмом обрыва потолок тоже есть.
+ */
+export function flightCeilingAt(
+  course: Pick<Course, 'tiles'>,
+  x: number,
+  z: number,
+): number | null {
+  const cell: Cell = [Math.round(x / TILE_SIZE), Math.round(z / TILE_SIZE)]
+  const tile = course.tiles.find((t) => sameCell(t.cell, cell))
+  if (!tile) return null
+  // По краям клетки, а не по вершине профиля: у трамплина потолок на уровне соседей, без ступеньки.
+  const ends = tile.slope ? [tile.slope[0]![1], tile.slope[tile.slope.length - 1]![1]] : [0]
+  return tile.position[1] + FLOOR_TOP + Math.max(...ends) + FLIGHT_CEILING
+}
+
 export function floorHeightAt(course: Pick<Course, 'tiles'>, x: number, z: number): number | null {
   const cell: Cell = [Math.round(x / TILE_SIZE), Math.round(z / TILE_SIZE)]
   const tile = course.tiles.find((t) => sameCell(t.cell, cell))
   if (!tile) return null
   const base = tile.position[1] + FLOOR_TOP
+  if (tile.opening) {
+    const { halfX, halfZ } = tile.opening
+    const inside = Math.abs(x - tile.position[0]) < halfX && Math.abs(z - tile.position[2]) < halfZ
+    return inside ? null : base
+  }
   if (!tile.slope) return base
   const [, , lz] = rotateY([x - tile.position[0], 0, z - tile.position[2]], -tile.yaw)
   return base + slopeRise(tile.slope, lz)

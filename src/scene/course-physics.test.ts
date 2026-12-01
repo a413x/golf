@@ -8,11 +8,12 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Euler, Quaternion } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { followRisingFloor, rollingResistanceFactor } from '../core/ball-motion'
+import { guideBall, rollingResistanceFactor } from '../core/ball-motion'
 import type { ColliderDef } from '../core/colliders'
 import {
   buildCourse,
   degToRad,
+  flightCeilingAt,
   floorHeightAt,
   FLOOR_TOP,
   rotateY,
@@ -97,12 +98,17 @@ function makeWorld(course: Course) {
   )
   const ccd = createBallCcd(RAPIER, R)
   /**
-   * Шаг как в игре: быстрый мяч ведём вдоль поднимающегося пола (followRisingFloor),
+   * Шаг как в игре: быстрый мяч ведём вдоль поднимающегося пола и под потолком полёта (guideBall),
    * CCD включается, только когда впереди бортик (ball-ccd.ts).
    */
   const step = () => {
-    const up = followRisingFloor(ball.translation(), ball.linvel(), R, DT, (x, z) =>
-      floorHeightAt(course, x, z),
+    const up = guideBall(
+      ball.translation(),
+      ball.linvel(),
+      R,
+      DT,
+      (x, z) => floorHeightAt(course, x, z),
+      (x, z) => flightCeilingAt(course, x, z),
     )
     if (up) ball.setLinvel(up, true)
     ccd.update(world, ball, DT)

@@ -79,3 +79,35 @@ export function followRisingFloor(
   const len = Math.hypot(dx, rise, dz)
   return { x: (dx / len) * speed, y: (rise / len) * speed, z: (dz / len) * speed }
 }
+
+/**
+ * Невидимый потолок полёта (FLIGHT_CEILING): центр мяча не поднимается выше потолка над своей
+ * клеткой. Если за шаг мяч поднялся бы выше, вертикальная скорость урезается так, чтобы он лишь
+ * дошёл до потолка, — как при касании потолка. Проверка геометрическая, перед шагом:
+ * коллайдеры-потолки над всей трассой не нужны. Возвращает новую скорость или null.
+ */
+export function capFlight(
+  p: XYZ,
+  v: XYZ,
+  dt: number,
+  ceilingAt: (x: number, z: number) => number | null,
+): XYZ | null {
+  if (v.y <= 0) return null
+  const top = ceilingAt(p.x + v.x * dt, p.z + v.z * dt) ?? ceilingAt(p.x, p.z)
+  if (top === null || p.y + v.y * dt <= top) return null
+  return { x: v.x, y: Math.max(0, (top - p.y) / dt), z: v.z }
+}
+
+/** Поправки скорости перед шагом физики: подъём по горке и потолок полёта. null — без изменений. */
+export function guideBall(
+  p: XYZ,
+  v: XYZ,
+  radius: number,
+  dt: number,
+  floorAt: (x: number, z: number) => number | null,
+  ceilingAt: (x: number, z: number) => number | null,
+): XYZ | null {
+  const up = followRisingFloor(p, v, radius, dt, floorAt)
+  const capped = capFlight(p, up ?? v, dt, ceilingAt)
+  return capped ?? up
+}

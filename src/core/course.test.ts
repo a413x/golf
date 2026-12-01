@@ -4,6 +4,8 @@ import { RAISED, RAMP_PROFILE } from '../scene/tiles/catalog'
 import {
   buildCourse,
   CourseError,
+  FLIGHT_CEILING,
+  flightCeilingAt,
   FLOOR_TOP,
   floorHeightAt,
   HOLE,
@@ -197,5 +199,63 @@ describe('горки и приподнятые тайлы', () => {
         0.05,
       ),
     ).toThrow(/старт на горке/)
+  })
+})
+
+describe('трамплин и обрыв', () => {
+  const course = buildCourse(
+    level([
+      { type: 'straight', cell: [0, 0], rot: 0 },
+      { type: 'jump', cell: [0, 1], rot: 0 },
+      { type: 'gap', cell: [0, 2], rot: 0 },
+      { type: 'gap', cell: [1, 2], rot: 90 },
+      { type: 'hole-square', cell: [0, 3], rot: 0 },
+    ]),
+    TILE_CATALOG,
+    0.05,
+  )
+
+  it('трамплин: клин посередине клетки, по краям пол на уровне соседей, под ним бокс-страховка', () => {
+    expect(floorHeightAt(course, 0, 0.5)).toBeCloseTo(FLOOR_TOP)
+    expect(floorHeightAt(course, 0, 1.25)).toBeCloseTo(FLOOR_TOP + 0.084)
+    expect(floorHeightAt(course, 0, 1.45)).toBeCloseTo(FLOOR_TOP)
+    // Страховка ровного пола объединена с соседней прямой.
+    expect(course.floors.some((f) => f.position[2] === 0.5 && f.size[2] === 2)).toBe(true)
+  })
+
+  it('обрыв: внутри проёма пола нет, вокруг — пол и боксы-страховка; поворот меняет оси проёма', () => {
+    expect(floorHeightAt(course, 0, 2)).toBeNull()
+    expect(floorHeightAt(course, 0.15, 2.2)).toBeNull()
+    expect(floorHeightAt(course, 0.3, 2)).toBeCloseTo(FLOOR_TOP)
+    expect(floorHeightAt(course, 0, 2.35)).toBeCloseTo(FLOOR_TOP)
+    // rot 90: проём 0,5 по x и 0,4 по z.
+    expect(floorHeightAt(course, 1.22, 2)).toBeNull()
+    expect(floorHeightAt(course, 1, 2.22)).toBeCloseTo(FLOOR_TOP)
+    const around = course.floors.filter((f) => Math.round(f.position[2]) === 2)
+    expect(around.length).toBeGreaterThanOrEqual(8)
+    for (const f of around) {
+      const inX = Math.abs(f.position[0] - Math.round(f.position[0])) < 0.2 - f.size[0] / 2
+      const inZ = Math.abs(f.position[2] - 2) < 0.2 - f.size[2] / 2
+      expect(inX && inZ, 'бокс-страховка закрывает проём').toBe(false)
+    }
+  })
+
+  it('потолок полёта: над клеткой на FLIGHT_CEILING выше её края, вне трассы его нет', () => {
+    expect(flightCeilingAt(course, 0, 1)).toBeCloseTo(FLOOR_TOP + FLIGHT_CEILING)
+    expect(flightCeilingAt(course, 0, 2)).toBeCloseTo(FLOOR_TOP + FLIGHT_CEILING)
+    expect(flightCeilingAt(course, 5, 5)).toBeNull()
+  })
+
+  it('старт над обрывом — ошибка', () => {
+    expect(() =>
+      buildCourse(
+        level([
+          { type: 'gap', cell: [0, 0], rot: 0 },
+          { type: 'hole-square', cell: [0, 1], rot: 0 },
+        ]),
+        TILE_CATALOG,
+        0.05,
+      ),
+    ).toThrow(CourseError)
   })
 })

@@ -7,7 +7,13 @@
  * Коллайдеры бортиков выше визуальных, чтобы сильный удар не перебросил мяч.
  */
 import type { ColliderDef } from '../../core/colliders'
-import { FLOOR_TOP, slopeRise, type CourseTileDef, type SlopePoint } from '../../core/course'
+import {
+  FLIGHT_CEILING,
+  FLOOR_TOP,
+  slopeRise,
+  type CourseTileDef,
+  type SlopePoint,
+} from '../../core/course'
 
 const WALL_TOP = 0.3
 const WALL_T = 0.1
@@ -56,11 +62,15 @@ function roundEnd(segments = 10): ColliderDef[] {
  */
 const RAISED_WALL_TOP = 0.8
 
-/** Бортики-боксы тайла, продлённые вверх до top (над полом тайла); визуальные бортики не меняются. */
+/**
+ * Бортики-боксы тайла, продлённые вверх до top (над полом тайла); визуальные бортики не меняются.
+ * Бортик, который уже выше top, не трогаем.
+ */
 function tallWalls(defs: ColliderDef[], top: number): ColliderDef[] {
   return defs.map((d) => {
     if (d.shape !== 'box' || d.material !== 'wall') return d
     const bottom = d.position[1] - d.size[1] / 2
+    if (bottom + d.size[1] >= top) return d
     const height = top - bottom
     return {
       ...d,
@@ -141,6 +151,26 @@ export const RAMP_PROFILE: readonly SlopePoint[] = [
   [0.5, 0.5],
 ]
 
+/**
+ * Трамплин (Kenney `ramp-sharp`): ровный пол, посередине клин на 8,4 см (около 9,5°) с кромкой
+ * на z = 0,25. Мяч взлетает с кромки. У модели за кромкой вертикальный обрыв; у физики — крутой
+ * спуск на 8 см (под траекторией взлёта его не видно). Тонкую вертикальную грань мяч, летящий
+ * назад после отскока, пробивал и проваливался внутрь клина, а бокс на её месте мешал взлёту.
+ */
+export const JUMP_PROFILE: readonly SlopePoint[] = [
+  [-0.5, 0],
+  [-0.25, 0],
+  [0.25, 0.084],
+  [0.33, 0],
+  [0.5, 0],
+]
+
+/**
+ * Верх невидимых продолжений бортиков всех тайлов: чуть выше потолка полёта (FLIGHT_CEILING
+ * в core/course.ts). Мяч, взлетевший с трамплина, не выпрыгивает за бортик вбок.
+ */
+const FLIGHT_WALL_TOP = FLOOR_TOP + FLIGHT_CEILING + 0.2
+
 /** Подъём приподнятых тайлов: верх горки `ramp`. Опор под ними нет — трасса висит «островом». */
 export const RAISED = 0.5
 
@@ -168,7 +198,7 @@ function slopeWalls(profile: readonly SlopePoint[], pieces = 5): ColliderDef[] {
   return walls
 }
 
-export const TILE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
+const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   straight: { model: model('straight'), colliders: [wallX(-1), wallX(1)] },
   start: { model: model('start'), colliders: [wallX(-1), wallX(1)] },
   /** Тупик: закрыт со стороны +z. */
@@ -217,6 +247,21 @@ export const TILE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
     colliders: [...slopeWalls(RAMP_PROFILE), rampLid(RAMP_PROFILE)],
     slope: RAMP_PROFILE,
   },
+  /** Трамплин: клин посередине клетки, взлёт в сторону +z. */
+  jump: {
+    model: model('ramp-sharp'),
+    colliders: [wallX(-1), wallX(1)],
+    slope: JUMP_PROFILE,
+  },
+  /**
+   * Обрыв (Kenney `gap`): проём в полу 0,4 × 0,5 м посередине клетки, под ним пустота.
+   * Углы проёма у модели срезаны, физический проём — прямоугольник.
+   */
+  gap: {
+    model: model('gap'),
+    colliders: [wallX(-1), wallX(1)],
+    opening: { halfX: 0.2, halfZ: 0.25 },
+  },
   // Приподнятые тайлы: обычная модель Kenney на высоте RAISED, без опор (плейтест 2026-11-30).
   'straight-raised': {
     model: model('straight'),
@@ -239,6 +284,17 @@ export const TILE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
     elevation: RAISED,
   },
 }
+
+/**
+ * Каталог тайлов. У всех бортиков есть невидимое продолжение вверх до FLIGHT_WALL_TOP
+ * (у приподнятых тайлов — своё, выше); видимые модели не меняются.
+ */
+export const TILE_CATALOG: Readonly<Record<string, CourseTileDef>> = Object.fromEntries(
+  Object.entries(BASE_CATALOG).map(([type, def]) => [
+    type,
+    { ...def, colliders: tallWalls(def.colliders, FLIGHT_WALL_TOP) },
+  ]),
+)
 
 /** Все модели каталога: для предзагрузки. */
 export const ALL_MODELS: readonly string[] = [
