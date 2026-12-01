@@ -175,6 +175,35 @@ describe('наборы лунок', () => {
     expect(reconcileSets(sample, [{ id: 'easy', hash: 'abc' }])).toBe(sample)
   })
 
+  it('наборы с прежними id (easy, hard) переезжают под номера, пройденность сохраняется', () => {
+    const old = { ...sample, completedSets: ['easy', 'hard'] }
+    const same = reconcileSets(old, [
+      { id: '1', hash: 'abc' },
+      { id: '2', hash: 'zzz' },
+    ])
+    expect(same).toMatchObject({
+      runs: { '1': sample.runs['easy'] },
+      bestRunBySet: { '1': 9 },
+      completedSets: ['1', '2'],
+      setHashes: { '1': 'abc', '2': 'zzz' },
+    })
+    expect(Object.keys(same.runs)).not.toContain('easy')
+    expect(Object.keys(same.setHashes)).not.toContain('easy')
+    // Лунки набора изменились: партия и рекорд набора сбрасываются, пройденность остаётся.
+    const changed = reconcileSets(old, [{ id: '1', hash: 'другой' }])
+    expect(changed.runs).toEqual({})
+    expect(changed.completedSets).toEqual(['1', 'hard'])
+    expect(isSetUnlocked(changed, ['1', '2'], 1)).toBe(true)
+  })
+
+  it('данные под новым id не затираются прежними', () => {
+    const both = { ...sample, setHashes: { easy: 'abc', '1': 'new' } }
+    expect(reconcileSets(both, [{ id: '1', hash: 'new' }]).setHashes).toEqual({
+      easy: 'abc',
+      '1': 'new',
+    })
+  })
+
   it('открыт первый набор и наборы после пройденных', () => {
     const ids = ['easy', 'hard', 'pro']
     const save = markCompleted(defaultSave(), 'easy')

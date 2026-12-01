@@ -21,7 +21,7 @@ const byPath = ([a]: readonly [string, unknown], [b]: readonly [string, unknown]
 export const levelFiles: ReadonlyArray<readonly [path: string, data: unknown]> =
   Object.entries(holeFiles).sort(byPath)
 
-/** Папка набора по пути файла: `../../levels/01-easy/02-water.json` → `01-easy`. */
+/** Папка набора по пути файла: `../../levels/01/02-water.json` → `01`. */
 const folderOf = (path: string) => path.split('/').slice(-2, -1)[0]!
 
 export interface LevelSet extends LevelSetMeta {

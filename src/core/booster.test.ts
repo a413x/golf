@@ -3,6 +3,7 @@ import { TILE_CATALOG } from '../scene/tiles/catalog'
 import {
   boosterDirection,
   boosterZone,
+  BOOSTER_KICK,
   boostVelocity,
   inBoosterZone,
   validateBoosters,
@@ -43,6 +44,16 @@ describe('boostVelocity', () => {
   it('мяч, катящийся против бустера, разворачивается до targetSpeed', () => {
     const r = boostVelocity({ x: 0, y: 0, z: -2 }, ZERO, dir, 4, R)
     expect(r.linvel.z).toBeCloseTo(4)
+  })
+
+  it('толчок при въезде ускоряет и быстрый мяч, а медленный всё равно доводит до target', () => {
+    const fast = boostVelocity({ x: 0, y: 0, z: 7 }, ZERO, dir, 4, R, BOOSTER_KICK)
+    expect(fast.boosted).toBe(true)
+    expect(fast.linvel.z).toBeCloseTo(7 + BOOSTER_KICK)
+    const slow = boostVelocity({ x: 0, y: 0, z: 1 }, ZERO, dir, 4, R, BOOSTER_KICK)
+    expect(slow.linvel.z).toBeCloseTo(4)
+    // Без толчка (следующие шаги в зоне) быстрый мяч не меняется.
+    expect(boostVelocity({ x: 0, y: 0, z: 7 }, ZERO, dir, 4, R).boosted).toBe(false)
   })
 
   it('поперечную и вертикальную скорость не трогает', () => {

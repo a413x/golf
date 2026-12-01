@@ -23,6 +23,7 @@ import {
 import {
   boosterDirection,
   boosterZone,
+  BOOSTER_KICK,
   boostVelocity,
   BOOSTER_WIDTH,
   inBoosterZone,
@@ -130,7 +131,9 @@ function BoosterPad({ element, ctx }: ElementProps<'booster'>) {
       flash.current = 1
       events.emit('booster', {})
     }
-    const r = boostVelocity(body.linvel(), body.angvel(), dir, element.targetSpeed, radius)
+    // На шаге въезда — разовый толчок: быстрый мяч тоже ускоряется.
+    const kick = was ? 0 : BOOSTER_KICK
+    const r = boostVelocity(body.linvel(), body.angvel(), dir, element.targetSpeed, radius, kick)
     if (!r.boosted) return
     body.setLinvel(r.linvel, true)
     body.setAngvel(r.angvel, true)

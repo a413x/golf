@@ -126,10 +126,35 @@ const omit = <T>(rec: Record<string, T>, key: string): Record<string, T> => {
 /**
  * Привязать сохранение к текущим наборам лунок. Данные первой версии переезжают в набор с тем же
  * хешем. Если лунки набора изменились, его незаконченная партия и лучший результат теряют смысл
- * и сбрасываются; рекорды лунок (по id) и пройденность набора остаются.
+ * и сбрасываются; рекорды лунок (по id) и пройденность набора остаются. Наборы с прежними id
+ * (`RENAMED_SETS`) сначала переезжают под новые.
  */
+/** Прежние id наборов → нынешние: наборы назывались «easy» и «hard», теперь по номерам. */
+export const RENAMED_SETS: Readonly<Record<string, string>> = { easy: '1', hard: '2' }
+
+/** Перенести данные набора под новый id, если под новым ещё ничего нет. */
+function renameSet(save: SaveV2, from: string, to: string): SaveV2 {
+  const known =
+    from in save.setHashes ||
+    from in save.runs ||
+    from in save.bestRunBySet ||
+    save.completedSets.includes(from)
+  if (!known || to in save.setHashes) return save
+  const move = <T>(rec: Record<string, T>): Record<string, T> =>
+    from in rec ? { ...omit(rec, from), [to]: rec[from]! } : rec
+  return {
+    ...save,
+    runs: move(save.runs),
+    bestRunBySet: move(save.bestRunBySet),
+    setHashes: move(save.setHashes),
+    completedSets: save.completedSets.map((id) => (id === from ? to : id)),
+  }
+}
+
 export function reconcileSets(save: SaveV2, sets: readonly { id: string; hash: string }[]): SaveV2 {
   let next = save
+  for (const [from, to] of Object.entries(RENAMED_SETS))
+    if (sets.some((s) => s.id === to)) next = renameSet(next, from, to)
   const legacyHash = save.setHashes[LEGACY_SET]
   if (legacyHash !== undefined) {
     const target = sets.find((s) => s.hash === legacyHash)

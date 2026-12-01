@@ -74,18 +74,25 @@ const box = (min: Vec3, max: Vec3, rotation?: Vec3): ColliderDef => ({
  * Лопасти не растягиваются.
  */
 const WINDMILL_SCALE_X = 1.3
+/**
+ * Мельница растянута и по высоте: тоннель 0,21 м вместо 0,16 (плейтест: отверстие было низким).
+ * Лопасти и их ось масштабируются так же, относительно пола: ось остаётся на своём месте на фасаде,
+ * нижний конец лопасти — в 7,4 см над полом, мяч (диаметр 10 см) под ним по-прежнему не проскочит.
+ */
+const WINDMILL_SCALE_Y = 1.3
 const WINDMILL = {
   scaleX: WINDMILL_SCALE_X,
+  scaleY: WINDMILL_SCALE_Y,
   houseHalfX: 0.4 * WINDMILL_SCALE_X,
   houseHalfZ: 0.4,
   tunnelHalf: 0.13 * WINDMILL_SCALE_X,
-  tunnelTop: FLOOR_TOP + 0.16,
-  houseTop: FLOOR_TOP + 0.95,
-  /** Лопасть в GLB: длина от оси 0,773, полуширина 0,104, толщина 0,092. */
-  armLength: 0.775,
-  armHalfWidth: 0.105,
-  armHalfDepth: 0.046,
-  tipAboveFloor: 0.057,
+  tunnelTop: FLOOR_TOP + 0.16 * WINDMILL_SCALE_Y,
+  houseTop: FLOOR_TOP + 0.95 * WINDMILL_SCALE_Y,
+  /** Лопасть в GLB: длина от оси 0,773, полуширина 0,104, толщина 0,092 (до масштаба). */
+  armLength: 0.775 * WINDMILL_SCALE_Y,
+  armHalfWidth: 0.105 * WINDMILL_SCALE_Y,
+  armHalfDepth: 0.046 * WINDMILL_SCALE_Y,
+  tipAboveFloor: 0.057 * WINDMILL_SCALE_Y,
 }
 const HUB: Vec3 = [0, FLOOR_TOP + WINDMILL.tipAboveFloor + WINDMILL.armLength, -0.446]
 
@@ -108,7 +115,7 @@ export const OBSTACLE_CATALOG: Readonly<Record<string, ObstacleDef>> = {
         path: model('structure-windmill'),
         exclude: ['blades'],
         position: [0, FLOOR_TOP, 0],
-        scale: [WINDMILL.scaleX, 1, 1],
+        scale: [WINDMILL.scaleX, WINDMILL.scaleY, 1],
       },
       colliders: (() => {
         const { houseHalfX: hx, houseHalfZ: hz, tunnelHalf: t, tunnelTop, houseTop } = WINDMILL
@@ -126,7 +133,11 @@ export const OBSTACLE_CATALOG: Readonly<Record<string, ObstacleDef>> = {
     },
     moving: {
       pivot: HUB,
-      model: { path: model('structure-windmill'), node: 'blades' },
+      model: {
+        path: model('structure-windmill'),
+        node: 'blades',
+        scale: [WINDMILL.scaleY, WINDMILL.scaleY, WINDMILL.scaleY],
+      },
       colliders: bladeColliders(),
     },
   },

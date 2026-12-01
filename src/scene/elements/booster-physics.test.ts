@@ -9,7 +9,13 @@
  */
 import RAPIER from '@dimforge/rapier3d-compat'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { boosterDirection, boosterZone, boostVelocity, inBoosterZone } from '../../core/booster'
+import {
+  BOOSTER_KICK,
+  boosterDirection,
+  boosterZone,
+  boostVelocity,
+  inBoosterZone,
+} from '../../core/booster'
 import { buildCourse, degToRad, floorHeightAt, rotateY, type Course } from '../../core/course'
 import type { Booster } from '../../core/elements/booster'
 import { LevelSchema } from '../../core/level-schema'
@@ -35,11 +41,16 @@ const dir = boosterDirection(booster.dir)
 /** Мир уровня; с бустером — шаг как у booster.element.tsx. */
 function world(withBooster: boolean) {
   let entered = false
+  let inside = false
   const tw = makeCourseWorld(course, ({ ball }) => {
     const p = ball.translation()
-    if (!withBooster || !inBoosterZone(zone, [p.x, p.y, p.z], R)) return
+    const was = inside
+    inside = inBoosterZone(zone, [p.x, p.y, p.z], R)
+    if (!withBooster || !inside) return
     entered = true
-    const r = boostVelocity(ball.linvel(), ball.angvel(), dir, booster.targetSpeed, R)
+    // Как booster.element.tsx: на шаге въезда — разовый толчок.
+    const kick = was ? 0 : BOOSTER_KICK
+    const r = boostVelocity(ball.linvel(), ball.angvel(), dir, booster.targetSpeed, R, kick)
     if (!r.boosted) return
     ball.setLinvel(r.linvel, true)
     ball.setAngvel(r.angvel, true)
@@ -113,20 +124,30 @@ function exitSpeed(tw: TestWorld, speed: number) {
 
 describe('бустер разгоняет мяч и завозит на горку (F-32)', () => {
   it.each([1, 2, 3, 4])(
-    'въезд %d м/с: на выходе из бустера скорость вдоль него ≈ targetSpeed, мяч на площадке',
+    'въезд %d м/с: на выходе скорость вдоль бустера ≈ max(targetSpeed, въезд + толчок), мяч на площадке',
     (speed) => {
       const tw = world(true)
       const { exit, end } = exitSpeed(tw, speed)
       expect(tw.entered(), 'мяч не доехал до бустера').toBe(true)
+      // Скорость на въезде чуть меньше пущенной: до бустера мяч немного катится.
+      const expected = Math.max(booster.targetSpeed, speed + BOOSTER_KICK)
       // Последний разгон — до шага, на шаге немного съедают трение и сопротивление качению.
-      expect(exit / booster.targetSpeed).toBeGreaterThan(0.92)
-      expect(exit / booster.targetSpeed).toBeLessThanOrEqual(1.001)
+      // Пущенная скорость до бустера падает на ~0,3 м/с: от неё и запас.
+      expect(exit / expected).toBeGreaterThan(0.85)
+      expect(exit / expected).toBeLessThanOrEqual(1.001)
       expect(onPlateau(end), `мяч остановился в ${JSON.stringify(end)}`).toBe(true)
     },
   )
 
-  it('скорость на выходе не зависит от того, как медленно мяч въехал', () => {
-    const exits = [1.5, 2.5, 3.5].map((speed) => exitSpeed(world(true), speed).exit)
+  it('быстрый мяч бустер тоже ускоряет', () => {
+    const speed = 7
+    const { exit } = exitSpeed(world(true), speed)
+    expect(exit).toBeGreaterThan(speed)
+  })
+
+  it('медленный мяч выходит с одной и той же скоростью, как бы медленно ни въехал', () => {
+    // Въезд медленнее targetSpeed − толчок: на выходе всегда targetSpeed.
+    const exits = [1, 1.5, 2].map((speed) => exitSpeed(world(true), speed).exit)
     // Разброс в пределах 7%: медленный мяч дольше в зоне и чуть больше теряет на последнем шаге.
     for (const e of exits) expect(Math.abs(e - exits[0]!) / exits[0]!).toBeLessThan(0.07)
   })

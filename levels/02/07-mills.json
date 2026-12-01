@@ -2,7 +2,7 @@
   "version": 1,
   "id": "07-mills",
   "name": "Две мельницы",
-  "par": 4,
+  "par": 3,
   "strokeLimit": 9,
   "start": { "cell": [0, 0] },
   "tiles": [

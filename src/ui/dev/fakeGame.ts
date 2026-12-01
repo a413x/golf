@@ -17,7 +17,7 @@ export const fakeCourse: CourseHole[] = [
 
 export const fakeSets: MenuSet[] = [
   {
-    id: 'easy',
+    id: '1',
     holes: 5,
     par: 16,
     unlocked: true,
@@ -26,7 +26,7 @@ export const fakeSets: MenuSet[] = [
     savedLevelIndex: 2,
   },
   {
-    id: 'hard',
+    id: '2',
     holes: 5,
     par: 18,
     unlocked: false,

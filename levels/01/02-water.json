@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "02-water",
-  "name": "Мостик",
+  "name": "Вода",
   "par": 3,
   "strokeLimit": 8,
   "start": { "cell": [0, 0] },

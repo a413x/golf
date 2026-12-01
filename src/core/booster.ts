@@ -30,10 +30,16 @@ export interface BoostResult {
 }
 
 /**
- * Новая скорость мяча на шаге в зоне бустера. Компонента вдоль dir (горизонтальная)
- * поднимается до target, если она меньше; остальные компоненты не меняются. Угловая скорость
- * получает прибавку для качения без проскальзывания (ω = ŷ × v / r), чтобы трение о пол
- * не съедало разгон.
+ * Разовый толчок при въезде в бустер, м/с вдоль стрелок. Без него мяч быстрее target проходил
+ * бустер без изменений — выглядело так, будто бустер не работает.
+ */
+export const BOOSTER_KICK = 2
+
+/**
+ * Новая скорость мяча на шаге в зоне бустера. Компонента вдоль dir (горизонтальная) становится
+ * не меньше target; на шаге въезда (kick > 0) к ней ещё прибавляется kick. Остальные компоненты
+ * не меняются. Угловая скорость получает прибавку для качения без проскальзывания (ω = ŷ × v / r),
+ * чтобы трение о пол не съедало разгон.
  */
 export function boostVelocity(
   linvel: XYZ,
@@ -41,9 +47,10 @@ export function boostVelocity(
   dir: Vec3,
   target: number,
   radius: number,
+  kick = 0,
 ): BoostResult {
   const along = linvel.x * dir[0] + linvel.z * dir[2]
-  const dv = target - along
+  const dv = Math.max(target, along + kick) - along
   if (dv <= 0) return { linvel, angvel, boosted: false }
   const dx = dv * dir[0]
   const dz = dv * dir[2]
