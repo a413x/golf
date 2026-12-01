@@ -14,6 +14,7 @@
  * прямо в них, и мягкая CCD пропускала его в потолок глубже центра. Поэтому, когда мяч летит вверх,
  * отдельно проверяем коллайдеры группы пола выше мяча — это только потолки. Только в полёте:
  * на полу жёсткая CCD срезает шаги о сетку, и мяч на выпуклом верху горки полз рывками.
+ * Так же мяч, круто падающий в полёте, проверяется на пол под ним, сетки включая.
  */
 import type RAPIER from '@dimforge/rapier3d-compat'
 import { CCD_LID_PROBE_GROUPS, CCD_PROBE_GROUPS, isFloorCollider } from './collision-groups'
@@ -99,7 +100,26 @@ export function createBallCcd(rapier: Rapier, radius: number): BallCcd {
                 c.translation().y > p.y + radius,
             )
           : null
-      const need = hit !== null || lid !== null
+      // Падающий мяч: пол впереди (группа FLOOR, сетки тоже). Сорвавшийся с верха петли мяч падал
+      // на сетку пола сплайн-детали и проходил её насквозь: боксов-страховки под ней нет.
+      const landing =
+        hit === null && lid === null && v.y < -speed / 2 && airborne(world, body, p)
+          ? world.castShape(
+              { x: p.x, y: p.y, z: p.z },
+              rot,
+              { x: v.x / speed, y: v.y / speed, z: v.z / speed },
+              probe,
+              0,
+              speed * dt * LOOKAHEAD + radius,
+              true,
+              undefined,
+              CCD_LID_PROBE_GROUPS,
+              undefined,
+              body,
+              (c) => !c.isSensor(),
+            )
+          : null
+      const need = hit !== null || lid !== null || landing !== null
       if (body.isCcdEnabled() !== need) body.enableCcd(need)
       // Без стенки впереди — мягкая CCD: Rapier заранее видит подъём горки, и быстрый мяч не
       // проваливается в его начало (иначе решатель выбрасывал его вверх). У стенки мягкая CCD

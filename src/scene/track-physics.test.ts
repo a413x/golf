@@ -4,8 +4,17 @@
  */
 import RAPIER from '@dimforge/rapier3d-compat'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { buildCourse } from '../core/course'
+import {
+  BOOSTER_KICK,
+  boosterDirection,
+  boosterZone,
+  boostVelocity,
+  inBoosterZone,
+} from '../core/booster'
+import { buildCourse, isInCup } from '../core/course'
+import type { Booster } from '../core/elements/booster'
 import { LevelSchema } from '../core/level-schema'
+import { levelFiles } from '../core/levels'
 import { DEFAULT_PHYSICS_CONFIG as C } from '../core/physics-config'
 import { makeCourseWorld } from './test-world'
 import { TILE_CATALOG } from './tiles/catalog'
@@ -159,4 +168,65 @@ describe('сплайн-дорожки', () => {
       expect(end.y, `${speed} м/с: ${JSON.stringify(end)}`).toBeGreaterThan(0)
     }
   })
+})
+
+/**
+ * Уровень «Двойная петля» (15-double-loop): две петли и S-изгиб к лунке. Плейтест: сильный удар
+ * назад от лунки пробивал бортик изгиба, а мяч, не дотянувший до верха петли, падал на перегородку
+ * между полосами или сквозь пол изгиба. Мяч должен остаться на трассе (или в лунке).
+ */
+describe('уровень «Двойная петля»: сильные удары', () => {
+  const level = LevelSchema.parse(levelFiles.find(([p]) => p.includes('15-double-loop'))![1])
+  const course = buildCourse(level, TILE_CATALOG, R)
+  const boosters = level.elements.filter((e): e is Booster => e.kind === 'booster')
+
+  function shot(x: number, z: number, deg: number, speed: number) {
+    const state = boosters.map((b) => ({
+      b,
+      zone: boosterZone(b, course.tiles),
+      dir: boosterDirection(b.dir),
+      inside: false,
+    }))
+    const tw = makeCourseWorld(course, ({ ball }) => {
+      for (const q of state) {
+        const p = ball.translation()
+        const was = q.inside
+        q.inside = inBoosterZone(q.zone, [p.x, p.y, p.z], R)
+        if (!q.inside) continue
+        const kick = was ? 0 : BOOSTER_KICK
+        const r = boostVelocity(ball.linvel(), ball.angvel(), q.dir, q.b.targetSpeed, R, kick)
+        if (!r.boosted) continue
+        ball.setLinvel(r.linvel, true)
+        ball.setAngvel(r.angvel, true)
+      }
+    })
+    tw.ball.setTranslation({ x, y: 0.113, z }, true)
+    for (let i = 0; i < 5; i++) tw.step()
+    const a = (deg * Math.PI) / 180
+    tw.ball.setLinvel({ x: Math.sin(a) * speed, y: 0, z: -Math.cos(a) * speed }, true)
+    for (let i = 0; i < 1500; i++) {
+      tw.step()
+      const p = tw.ball.translation()
+      if (isInCup(course, [p.x, p.y, p.z]) || p.y < -1) break
+    }
+    return tw.ball.translation()
+  }
+
+  // Удары от лунки назад (угол от −z), со старта вперёд в полную силу.
+  it.each([
+    [-3.9, 8.6, 0, 15],
+    [-3.9, 8.6, 5, 15],
+    [-3.9, 8.6, 0, 25],
+    [-3.9, 8.6, 10, 25],
+    [-1, 3.2, -10, 25],
+    [0, 0.3, 180, 25],
+    [0, 0.3, 160, 25],
+  ])(
+    'удар из (%d, %d) под %d° на %d м/с: мяч остаётся на трассе',
+    (x, z, deg, speed) => {
+      const p = shot(x, z, deg, speed)
+      expect(p.y, `мяч в ${JSON.stringify(p)}`).toBeGreaterThan(-0.5)
+    },
+    30_000,
+  )
 })

@@ -241,9 +241,6 @@ function floorBox(x0: number, z0: number, x1: number, z1: number, elevation = 0)
   }
 }
 
-/** Насколько выше копия бортиков сплайн-деталей (невидимое продолжение вверх), м. */
-const TRACK_WALL_RAISE = 0.12
-
 /** Вершин на кольце горба (кратно 4: четверть кольца на угол клетки). */
 const DOME_SEGMENTS = 16
 
@@ -531,33 +528,9 @@ export function buildCourse(
         }
       }
       toWorld(def.track.floor, trackFloor)
-      toWorld(def.track.walls, trackWalls)
-      // Бортики сплайн-деталей низкие и скруглены сверху: сильный мяч перелетал их, как с трамплина.
-      // Невидимое продолжение вверх — копия бортиков выше на TRACK_WALL_RAISE (у петли не нужно: там
-      // мяч ведётся по окружности).
-      if (!def.loop) {
-        // Только бока бортиков: все вершины выше 0,1 м (торцы пола поперёк дорожки ниже) и грань
-        // вертикальная — иначе копия вставала поперёк пути.
-        const w = def.track.walls
-        const raised: number[] = []
-        for (let t = 0; t < w.length; t += 9) {
-          if (w[t + 1]! < 0.1 || w[t + 4]! < 0.1 || w[t + 7]! < 0.1) continue
-          // Только вертикальные грани (бока бортиков): копия низа пола на бугре легла бы над дорожкой.
-          const ux = w[t + 3]! - w[t]!,
-            uy = w[t + 4]! - w[t + 1]!,
-            uz = w[t + 5]! - w[t + 2]!
-          const vx = w[t + 6]! - w[t]!,
-            vy = w[t + 7]! - w[t + 1]!,
-            vz = w[t + 8]! - w[t + 2]!
-          const nx = uy * vz - uz * vy,
-            ny = uz * vx - ux * vz,
-            nz = ux * vy - uy * vx
-          if (Math.abs(ny) > 0.5 * Math.hypot(nx, ny, nz)) continue
-          for (let k = 0; k < 9; k += 3)
-            raised.push(w[t + k]!, w[t + k + 1]! + TRACK_WALL_RAISE, w[t + k + 2]!)
-        }
-        toWorld(raised, trackWalls)
-      }
+      // Бортики сплайн-деталей — боксы в коллайдерах тайла (каталог); сетка бортиков модели нужна
+      // только петле: там мяч ведётся по окружности, а сетка держит отпущенный мяч.
+      if (def.loop) toWorld(def.track.walls, trackWalls)
       if (def.loop) loops.push({ origin: position, yaw })
     } else if (def.slope) {
       if (def.hole || def.floor === 'none') {

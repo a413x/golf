@@ -13,7 +13,7 @@
  * смещается по x от 0 до −1 (на соседнюю полосу).
  */
 import type { XYZ } from './ball-motion'
-import { rotateY } from './course'
+import { FLOOR_TOP, rotateY } from './course'
 import type { Vec3 } from './math'
 
 export const LOOP = {
@@ -125,10 +125,23 @@ export function rideLoop(
   if (speed <= 0 || speed * speed < -gravity * r * Math.cos(theta)) {
     const { position, tangent } = pose(ride.loop, theta, ballRadius)
     const s = Math.max(speed, 0) * dir
+    // Сорвавшийся мяч падает к низу петли, а по x он посередине между полосами (дорожка смещается
+    // по ходу петли) — там, где бортики между полосами: на них мяч подлетал и улетал за трассу.
+    // Поэтому вбок он летит так, чтобы упасть на полосу, с которой въехал.
+    const y0 = LOOP.centerY - r * Math.cos(theta)
+    const vy = tangent.y * s
+    const fall = y0 - FLOOR_TOP - ballRadius
+    const t = (vy + Math.sqrt(vy * vy + 2 * gravity * Math.max(fall, 0))) / gravity
+    const lane = dir === 1 ? 0 : LOOP.shiftX
+    const x0 = (LOOP.shiftX * theta) / (Math.PI * 2)
+    const [sx, , sz] = rotateY([t > 0 ? (lane - x0) / t : 0, 0, 0], ride.loop.yaw)
+    // Касательная в мире: её боковую (по x петли) часть заменяем.
+    const [, , tz] = rotateY([tangent.x * s, 0, tangent.z * s], -ride.loop.yaw)
+    const [fx, , fz] = rotateY([0, 0, tz], ride.loop.yaw)
     return {
       kind: 'release',
       position,
-      velocity: { x: tangent.x * s, y: tangent.y * s, z: tangent.z * s },
+      velocity: { x: fx + sx, y: vy, z: fz + sz },
     }
   }
   const next = theta + (dir * speed * dt) / pose(ride.loop, theta, ballRadius).pathPerRad

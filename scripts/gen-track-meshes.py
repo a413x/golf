@@ -64,6 +64,47 @@ def load_glb(path: Path):
     return tris
 
 
+def rails(floor: list) -> list:
+    """
+    Кромки пола — две ломаные от входа к выходу: рёбра треугольников пола, которые принадлежат только
+    одному треугольнику, без торцевых рёбер на входе и выходе. Вдоль них ставятся бортики-боксы.
+    """
+    key = lambda p: (round(p[0], 3), round(p[1], 3), round(p[2], 3))
+    count = {}
+    for t in range(0, len(floor), 9):
+        pts = [key(floor[t + k:t + k + 3]) for k in (0, 3, 6)]
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            e = tuple(sorted((pts[a], pts[b])))
+            count[e] = count.get(e, 0) + 1
+    boundary = [e for e, n in count.items() if n == 1]
+    # Торцы: рёбра поперёк дорожки на входе (z = 0) и на выходе — у обоих концов одинаковая z.
+    zs = [p[2] for e in boundary for p in e]
+    z0, z1 = min(zs), max(zs)
+    sides = [e for e in boundary if not (abs(e[0][2] - e[1][2]) < 1e-3 and (abs(e[0][2] - z0) < 1e-3 or abs(e[0][2] - z1) < 1e-3))]
+    # Собираем ломаные по связности.
+    nbr = {}
+    for a, b in sides:
+        nbr.setdefault(a, []).append(b)
+        nbr.setdefault(b, []).append(a)
+    seen, lines = set(), []
+    for start in sorted(nbr, key=lambda p: p[2]):
+        if start in seen or len(nbr[start]) != 1:
+            continue
+        line, cur, prev = [start], start, None
+        seen.add(start)
+        while True:
+            nxt = [q for q in nbr[cur] if q != prev and q not in seen]
+            if not nxt:
+                break
+            prev, cur = cur, nxt[0]
+            seen.add(cur)
+            line.append(cur)
+        if line[0][2] > line[-1][2]:
+            line.reverse()
+        lines.append([list(p) for p in line])
+    return lines
+
+
 def main() -> None:
     atlas = Image.open(MODELS / 'Textures/colormap.png').convert('RGB')
     w, h = atlas.size
@@ -96,6 +137,8 @@ def main() -> None:
             'floor': floor,
             'walls': walls,
             'footprint': sorted(cells),
+            # У петли бортики-боксы не нужны: мяч в ней ведётся по окружности (core/loop.ts).
+            'rails': [] if piece == 'loop' else rails(floor),
         }
         print(f'{piece}: пол {len(floor) // 9} тр., бортики {len(walls) // 9} тр., клетки {sorted(cells)}')
 
@@ -111,6 +154,8 @@ def main() -> None:
         '  walls: readonly number[]',
         '  /** Клетки на уровне пола относительно входа: (0, 0) — первая клетка после входа. */',
         '  footprint: readonly (readonly [number, number])[]',
+        '  /** Кромки пола (две ломаные от входа к выходу): вдоль них — бортики-боксы. */',
+        '  rails: readonly (readonly (readonly [number, number, number])[])[]',
         '}',
         '',
         'export const TRACK_MESHES: Readonly<Record<string, TrackMesh>> = {',
@@ -121,6 +166,7 @@ def main() -> None:
         lines.append(f'    floor: {json.dumps(d["floor"])},')
         lines.append(f'    walls: {json.dumps(d["walls"])},')
         lines.append(f'    footprint: {json.dumps([list(c) for c in d["footprint"]])},')
+        lines.append(f'    rails: {json.dumps(d["rails"])},')
         lines.append('  },')
     lines.append('}')
     OUT.write_text('\n'.join(lines) + '\n')

@@ -739,14 +739,78 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
 
 export const TILE_CATALOG: Readonly<Record<string, CourseTileDef>> = BASE_CATALOG
 
+type V3 = readonly [number, number, number]
+
 /**
- * «Сплайн»-детали Kenney (петля, изгиб, бугры, наклонные, холм): коллайдеры — треугольники модели
- * (`track-meshes.ts`, делает scripts/gen-track-meshes.py). Пола-клетки нет: пол — сама модель.
+ * Верх бортиков-боксов сплайн-деталей: выше видимого, как у приподнятых тайлов. Мяч на ~25 м/с
+ * отскакивал от бортика изгиба вверх на ~0,6 м и улетал за трассу поверх обычного бортика.
+ */
+const TRACK_RAIL_TOP = RAISED_WALL_TOP
+
+/**
+ * Бортики сплайн-детали — боксы вдоль кромок пола (rails из track-meshes.ts), как у обычных тайлов:
+ * по боксу на отрезок кромки, снаружи дорожки, до TRACK_RAIL_TOP, с наклоном вдоль кромки (бугры).
+ * Бортики-сетки из модели сильный мяч пробивал (S-изгиб «Двойной петли», плейтест).
+ */
+function railBoxes(rails: readonly (readonly V3[])[]): ColliderDef[] {
+  const boxes: ColliderDef[] = []
+  const t = WALL_T
+  const below = 0.05
+  const above = TRACK_RAIL_TOP - FLOOR_TOP
+  rails.forEach((rail, side) => {
+    const other = rails[1 - side]!
+    for (let i = 1; i < rail.length; i++) {
+      const p = rail[i - 1]!
+      const q = rail[i]!
+      const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]] as const
+      const len = Math.hypot(d[0], d[1], d[2])
+      const Z = [d[0] / len, d[1] / len, d[2] / len] as const
+      const hz = Math.hypot(Z[0], Z[2])
+      // Поперёк кромки, горизонтально. Знак X не меняем: тогда Y = Z × X смотрит вверх (с X наружу
+      // у одной из кромок Y смотрел вниз, и бокс уходил под пол — оставался порожек, мяч на нём взлетал).
+      const X = [Z[2] / hz, 0, -Z[0] / hz] as const
+      const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2] as const
+      const o = other[Math.min(i, other.length - 1)]!
+      // Наружу — от другой кромки.
+      const out = (mid[0] - o[0]) * X[0] + (mid[2] - o[2]) * X[2] < 0 ? -t / 2 : t / 2
+      const Y = [
+        Z[1] * X[2] - Z[2] * X[1],
+        Z[2] * X[0] - Z[0] * X[2],
+        Z[0] * X[1] - Z[1] * X[0],
+      ] as const
+      const up = (above - below) / 2
+      boxes.push({
+        shape: 'box',
+        size: [t, above + below, len + 0.02],
+        position: [
+          mid[0] + X[0] * out + Y[0] * up,
+          mid[1] + X[1] * out + Y[1] * up,
+          mid[2] + X[2] * out + Y[2] * up,
+        ],
+        rotation: eulerXYZ(X, Y, Z),
+        material: 'wall',
+      })
+    }
+  })
+  return boxes
+}
+
+/** Углы Эйлера (порядок XYZ, как в three) для поворота с осями-столбцами X, Y, Z. */
+function eulerXYZ(X: V3, Y: V3, Z: V3): [number, number, number] {
+  const m13 = Z[0]
+  const b = Math.asin(Math.max(-1, Math.min(1, m13)))
+  if (Math.abs(m13) < 0.9999) return [Math.atan2(-Z[1], Z[2]), b, Math.atan2(-Y[0], X[0])]
+  return [Math.atan2(Y[2], Y[1]), b, 0]
+}
+
+/**
+ * «Сплайн»-детали Kenney (петля, изгиб, бугры): пол — треугольники модели (`track-meshes.ts`, делает
+ * scripts/gen-track-meshes.py), бортики — боксы вдоль кромок пола. Пола-клетки нет: пол — сама модель.
  */
 for (const [type, mesh] of Object.entries(TRACK_MESHES)) {
   ;(TILE_CATALOG as Record<string, CourseTileDef>)[type] = {
     model: model(mesh.model),
-    colliders: [],
+    colliders: railBoxes(mesh.rails),
     floor: 'none',
     track: mesh,
     loop: type === 'loop',
