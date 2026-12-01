@@ -261,6 +261,18 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
     colliders: [...tallWalls([wallX(1), wallZ(1)], RAISED_WALL_TOP), flatLid()],
     elevation: RAISED,
   },
+  /** Приподнятые тайлы без бортиков (Kenney `open`, `hole-open`): с них мяч может упасть. */
+  'open-raised': {
+    model: model('open'),
+    colliders: [flatLid()],
+    elevation: RAISED,
+  },
+  'hole-open-raised': {
+    model: model('hole-open'),
+    colliders: [flatLid()],
+    hole: HOLE_CENTER,
+    elevation: RAISED,
+  },
   'hole-round-raised': {
     model: model('hole-round'),
     partialFloor: true,

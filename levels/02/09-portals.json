@@ -2,7 +2,7 @@
   "version": 1,
   "id": "09-portals",
   "name": "Два портала",
-  "par": 4,
+  "par": 3,
   "strokeLimit": 9,
   "start": { "cell": [0, 0] },
   "tiles": [
@@ -15,7 +15,7 @@
     { "type": "end", "cell": [3, 7], "rot": 0 },
     { "type": "end", "cell": [6, 9], "rot": 270 },
     { "type": "open", "cell": [7, 9], "rot": 90 },
-    { "type": "hole-round", "cell": [8, 9], "rot": 90 }
+    { "type": "hole-open", "cell": [8, 9], "rot": 90 }
   ],
   "elements": [
     {
@@ -26,8 +26,9 @@
     },
     { "kind": "water", "from": [2, 5], "to": [2, 7] },
     { "kind": "water", "from": [4, 5], "to": [4, 7] },
-    { "kind": "water", "from": [7, 8], "to": [8, 8] },
-    { "kind": "water", "from": [7, 10], "to": [8, 10] },
+    { "kind": "water", "from": [6, 7], "to": [10, 8] },
+    { "kind": "water", "from": [6, 10], "to": [10, 11] },
+    { "kind": "water", "from": [9, 9], "to": [10, 9] },
     {
       "kind": "teleport",
       "id": "a",

@@ -192,13 +192,17 @@ describe('плавность качения', () => {
   })
 })
 
+const isWall = (c: ColliderDef) => c.material === 'wall'
+
 describe('бортики держат удар максимальной силы (N-20)', () => {
   const levels = levelFiles
     .map(([, data]) => LevelSchema.parse(data))
     // На уровнях с водой мяч законно улетает с трассы без бортиков, на уровнях с трамплинами —
-    // падает в обрыв между островами (проверяется в jump-physics.test.ts).
+    // падает в обрыв между островами (проверяется в jump-physics.test.ts), с тайлов без бортиков
+    // (`open`, `hole-open`, приподнятые без бортиков) — падает с края.
     .filter((l) => !l.elements.some((e) => e.kind === 'water'))
     .filter((l) => !l.tiles.some((t) => t.type === 'jump'))
+    .filter((l) => l.tiles.every((t) => TILE_CATALOG[t.type]!.colliders.some(isWall)))
 
   it.each(levels.map((l) => [l.id, l] as const))(
     '%s: мяч не вылетает сквозь бортики ни в одном направлении',

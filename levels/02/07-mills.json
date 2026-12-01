@@ -13,7 +13,8 @@
     { "type": "straight", "cell": [0, 4], "rot": 0 },
     { "type": "straight", "cell": [0, 5], "rot": 0 },
     { "type": "straight", "cell": [0, 6], "rot": 0 },
-    { "type": "hole-round", "cell": [0, 7], "rot": 0 }
+    { "type": "straight", "cell": [0, 7], "rot": 0 },
+    { "type": "hole-round", "cell": [0, 8], "rot": 0 }
   ],
   "elements": [
     {
@@ -33,6 +34,12 @@
       "model": "windmill",
       "cell": [0, 6],
       "motion": { "type": "rotate", "axis": "z", "period": 3, "phase": 0.5 }
+    },
+    {
+      "kind": "obstacle",
+      "model": "block",
+      "cell": [0, 7],
+      "motion": { "type": "rotate", "axis": "y", "period": 2, "phase": 0.25 }
     }
   ]
 }
