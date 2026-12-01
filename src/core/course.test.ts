@@ -4,8 +4,6 @@ import { RAISED, RAMP_PROFILE } from '../scene/tiles/catalog'
 import {
   buildCourse,
   CourseError,
-  FLIGHT_CEILING,
-  flightCeilingAt,
   FLOOR_TOP,
   floorHeightAt,
   HOLE,
@@ -238,12 +236,6 @@ describe('трамплин и обрыв', () => {
       const inZ = Math.abs(f.position[2] - 2) < 0.2 - f.size[2] / 2
       expect(inX && inZ, 'бокс-страховка закрывает проём').toBe(false)
     }
-  })
-
-  it('потолок полёта: над клеткой на FLIGHT_CEILING выше её края, вне трассы его нет', () => {
-    expect(flightCeilingAt(course, 0, 1)).toBeCloseTo(FLOOR_TOP + FLIGHT_CEILING)
-    expect(flightCeilingAt(course, 0, 2)).toBeCloseTo(FLOOR_TOP + FLIGHT_CEILING)
-    expect(flightCeilingAt(course, 5, 5)).toBeNull()
   })
 
   it('старт над обрывом — ошибка', () => {

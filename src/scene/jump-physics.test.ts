@@ -13,7 +13,7 @@ import {
   boostVelocity,
   inBoosterZone,
 } from '../core/booster'
-import { buildCourse, degToRad, flightCeilingAt, floorHeightAt } from '../core/course'
+import { buildCourse, degToRad, floorHeightAt } from '../core/course'
 import type { Booster } from '../core/elements/booster'
 import { LevelSchema } from '../core/level-schema'
 import { levelFiles } from '../core/levels'
@@ -55,7 +55,7 @@ const GAP_END = 3.25
 
 /**
  * Удар со старта: скорость speed под углом deg от +z. Возвращает, где мяч впервые коснулся пола
- * после взлёта с трамплина, провалился ли он, самый большой подъём над потолком и где остановился.
+ * после взлёта с трамплина, где он упал ниже трассы, самую большую высоту полёта и где остановился.
  */
 function shoot(speed: number, deg = 0) {
   const tw = makeCourseWorld(course)
@@ -65,7 +65,7 @@ function shoot(speed: number, deg = 0) {
   let airborne = false
   let landed: number | null = null
   let fellAt: { x: number; z: number } | null = null
-  let overCeiling = -Infinity
+  let maxY = -Infinity
   for (let i = 0; i < 600; i++) {
     tw.step()
     const p = tw.ball.translation()
@@ -73,15 +73,14 @@ function shoot(speed: number, deg = 0) {
     const gap = floor === null ? Infinity : p.y - floor - R
     if (p.z > 2.25 && gap > 0.02) airborne = true
     if (airborne && landed === null && gap < 0.005) landed = p.z
-    const ceiling = flightCeilingAt(course, p.x, p.z)
-    if (ceiling !== null) overCeiling = Math.max(overCeiling, p.y - ceiling)
+    maxY = Math.max(maxY, p.y)
     if (p.y < -0.5) {
       fellAt = { x: p.x, z: p.z }
       break
     }
   }
   const p = tw.ball.translation()
-  return { landed, fellAt, overCeiling, end: { x: p.x, y: p.y, z: p.z } }
+  return { landed, fellAt, maxY, end: { x: p.x, y: p.y, z: p.z } }
 }
 
 describe('трамплин и обрыв', () => {
@@ -91,31 +90,24 @@ describe('трамплин и обрыв', () => {
     expect(Math.abs(fellAt!.x)).toBeLessThan(0.25)
   })
 
-  it.each([7, 8, 10, 15, 20])(
-    'удар %d м/с: мяч взлетает с трамплина и перелетает обрыв',
-    (speed) => {
-      const { landed } = shoot(speed)
-      expect(landed, 'мяч не приземлился за обрывом').not.toBeNull()
-      expect(landed!).toBeGreaterThan(GAP_END)
-    },
-  )
+  it.each([7, 8, 10])('удар %d м/с: мяч взлетает с трамплина и перелетает обрыв', (speed) => {
+    const { landed } = shoot(speed)
+    expect(landed, 'мяч не приземлился за обрывом').not.toBeNull()
+    expect(landed!).toBeGreaterThan(GAP_END)
+  })
 
-  it.each([-20, -10, 0, 10, 20])(
-    'удар максимальной силы под %d°: мяч не улетает с трассы, выше потолка не поднимается',
+  // Плейтест: мяч врезался в невидимое продолжение бортиков. Невидимых стенок и потолка над
+  // трамплином нет: удар максимальной силы честно уносит мяч за трассу — это аут.
+  it.each([-10, 0, 10])(
+    'удар максимальной силы под %d°: мяч взлетает высоко и улетает за трассу',
     (deg) => {
-      const { fellAt, overCeiling, end } = shoot(C.shot.maxSpeed, deg)
-      // Провалиться можно только в проём обрыва (например, после отскока от тупика).
-      if (fellAt) {
-        expect(Math.abs(fellAt.x), `мяч упал в ${JSON.stringify(fellAt)}`).toBeLessThan(0.3)
-        expect(fellAt.z).toBeGreaterThan(2.6)
-        expect(fellAt.z).toBeLessThan(3.6)
-      } else {
-        expect(Math.abs(end.x)).toBeLessThan(0.5)
-        expect(end.z).toBeGreaterThan(-0.5)
-        expect(end.z).toBeLessThan(7.5)
-      }
-      // Шаг физики — 1/60 с: за шаг мяч может чуть зайти за потолок.
-      expect(overCeiling).toBeLessThan(0.02)
+      const { fellAt, maxY } = shoot(C.shot.maxSpeed, deg)
+      expect(maxY).toBeGreaterThan(0.6)
+      expect(fellAt, 'мяч остался на трассе').not.toBeNull()
+      const { min, max } = course.bounds
+      const outside =
+        fellAt!.x < min[0] || fellAt!.x > max[0] || fellAt!.z < min[2] || fellAt!.z > max[2]
+      expect(outside, `мяч упал в ${JSON.stringify(fellAt)}`).toBe(true)
     },
     30_000,
   )

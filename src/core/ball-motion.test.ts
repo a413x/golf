@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { capFlight, followRisingFloor } from './ball-motion'
+import { followRisingFloor } from './ball-motion'
 
 const R = 0.05
 const DT = 1 / 60
@@ -36,21 +36,5 @@ describe('followRisingFloor', () => {
     expect(
       followRisingFloor({ x: 0, y: R, z: 0 }, { x: 20, y: 0, z: 0 }, R, DT, () => null),
     ).toBeNull()
-  })
-})
-
-describe('capFlight', () => {
-  const ceiling = () => 0.5
-
-  it('мяч, который за шаг поднялся бы выше потолка, доходит только до потолка', () => {
-    const v = capFlight({ x: 0, y: 0.45, z: 0 }, { x: 5, y: 6, z: 0 }, DT, ceiling)!
-    expect(v.x).toBe(5)
-    expect(0.45 + v.y * DT).toBeCloseTo(0.5)
-  })
-
-  it('мяч ниже потолка, падающий мяч и мяч вне трассы — без поправки', () => {
-    expect(capFlight({ x: 0, y: 0.2, z: 0 }, { x: 5, y: 2, z: 0 }, DT, ceiling)).toBeNull()
-    expect(capFlight({ x: 0, y: 0.6, z: 0 }, { x: 5, y: -1, z: 0 }, DT, ceiling)).toBeNull()
-    expect(capFlight({ x: 0, y: 0.6, z: 0 }, { x: 5, y: 1, z: 0 }, DT, () => null)).toBeNull()
   })
 })

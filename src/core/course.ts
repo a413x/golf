@@ -33,13 +33,6 @@ export const HOLE = {
  */
 export const FLOOR_SINK = 0.02
 
-/**
- * Невидимый потолок полёта: центр мяча не поднимается выше этой высоты над полом своей клетки, м
- * (`capFlight` в core/ball-motion.ts). Мяч честно прыгает с трамплина, но сильный удар не уносит
- * его с острова. Бортики всех тайлов невидимо продлены выше потолка (каталог тайлов).
- */
-export const FLIGHT_CEILING = 0.45
-
 /** Ниже этой высоты мяч считается вылетевшим за трассу. */
 export const KILL_Y = -1
 
@@ -485,23 +478,6 @@ const sameCell = (a: Cell, b: Cell) => a[0] === b[0] && a[1] === b[1]
  * Высота верха пола трассы в точке (x, z): с учётом подъёма тайла и профиля горки.
  * null — в клетке нет тайла. Проём лунки не учитывается.
  */
-/**
- * Высота невидимого потолка полёта над клеткой (null — клетки нет): основание клетки плюс подъём
- * пола на более высоком её краю (у горки — верх) плюс FLIGHT_CEILING. Над проёмом обрыва потолок тоже есть.
- */
-export function flightCeilingAt(
-  course: Pick<Course, 'tiles'>,
-  x: number,
-  z: number,
-): number | null {
-  const cell: Cell = [Math.round(x / TILE_SIZE), Math.round(z / TILE_SIZE)]
-  const tile = course.tiles.find((t) => sameCell(t.cell, cell))
-  if (!tile) return null
-  // По краям клетки, а не по вершине профиля: у трамплина потолок на уровне соседей, без ступеньки.
-  const ends = tile.slope ? [tile.slope[0]![1], tile.slope[tile.slope.length - 1]![1]] : [0]
-  return tile.position[1] + FLOOR_TOP + Math.max(...ends) + FLIGHT_CEILING
-}
-
 export function floorHeightAt(course: Pick<Course, 'tiles'>, x: number, z: number): number | null {
   const cell: Cell = [Math.round(x / TILE_SIZE), Math.round(z / TILE_SIZE)]
   const tile = course.tiles.find((t) => sameCell(t.cell, cell))

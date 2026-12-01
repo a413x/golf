@@ -7,13 +7,7 @@
  * Коллайдеры бортиков выше визуальных, чтобы сильный удар не перебросил мяч.
  */
 import type { ColliderDef } from '../../core/colliders'
-import {
-  FLIGHT_CEILING,
-  FLOOR_TOP,
-  slopeRise,
-  type CourseTileDef,
-  type SlopePoint,
-} from '../../core/course'
+import { FLOOR_TOP, slopeRise, type CourseTileDef, type SlopePoint } from '../../core/course'
 
 const WALL_TOP = 0.3
 const WALL_T = 0.1
@@ -165,12 +159,6 @@ export const JUMP_PROFILE: readonly SlopePoint[] = [
   [0.5, 0],
 ]
 
-/**
- * Верх невидимых продолжений бортиков всех тайлов: чуть выше потолка полёта (FLIGHT_CEILING
- * в core/course.ts). Мяч, взлетевший с трамплина, не выпрыгивает за бортик вбок.
- */
-const FLIGHT_WALL_TOP = FLOOR_TOP + FLIGHT_CEILING + 0.2
-
 /** Подъём приподнятых тайлов: верх горки `ramp`. Опор под ними нет — трасса висит «островом». */
 export const RAISED = 0.5
 
@@ -285,16 +273,7 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   },
 }
 
-/**
- * Каталог тайлов. У всех бортиков есть невидимое продолжение вверх до FLIGHT_WALL_TOP
- * (у приподнятых тайлов — своё, выше); видимые модели не меняются.
- */
-export const TILE_CATALOG: Readonly<Record<string, CourseTileDef>> = Object.fromEntries(
-  Object.entries(BASE_CATALOG).map(([type, def]) => [
-    type,
-    { ...def, colliders: tallWalls(def.colliders, FLIGHT_WALL_TOP) },
-  ]),
-)
+export const TILE_CATALOG: Readonly<Record<string, CourseTileDef>> = BASE_CATALOG
 
 /** Все модели каталога: для предзагрузки. */
 export const ALL_MODELS: readonly string[] = [
