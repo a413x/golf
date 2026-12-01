@@ -1,7 +1,7 @@
 import { Canvas } from '@react-three/fiber'
 import { Physics, useBeforePhysicsStep } from '@react-three/rapier'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { buildCourse, isInCup, KILL_Y } from '../core/course'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { buildCourse, floorHeightAt, isInCup, KILL_Y } from '../core/course'
 import type { Vec3 } from '../core/math'
 import { DEFAULT_PHYSICS_CONFIG } from '../core/physics-config'
 import { DEBUG_ENABLED, EXPOSE_API, PHYSICS_DEBUG_DEFAULT } from '../debug/flag'
@@ -111,6 +111,7 @@ export function Game() {
     () => buildCourse(level, TILE_CATALOG, DEFAULT_PHYSICS_CONFIG.ball.radius),
     [level],
   )
+  const floorAt = useCallback((x: number, z: number) => floorHeightAt(course, x, z), [course])
   const overview = useMemo(() => {
     const { min, max } = course.bounds
     const center = [(min[0] + max[0]) / 2, 0, (min[2] + max[2]) / 2] as const
@@ -185,6 +186,7 @@ export function Game() {
               handle={ball}
               start={course.start}
               killY={KILL_Y}
+              floorAt={floorAt}
               onStopped={onStopped}
               onOut={onOut}
             />

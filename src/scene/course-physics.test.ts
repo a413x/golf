@@ -3,14 +3,21 @@
  * катится без рывков, отскакивает от бортиков с их упругостью и не пролетает сквозь бортики
  * на максимальной силе удара (N-20).
  * Мир собирается так же, как в Level.tsx: сетка пола с FIX_INTERNAL_EDGES, боксы-страховка
- * под ней, бортики и лунки. Препятствия не нужны: проверяется только пол.
+ * под ровным полом, бортики и лунки. Препятствия не нужны: проверяется только пол.
  */
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Euler, Quaternion } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { rollingResistanceFactor } from '../core/ball-motion'
+import { followRisingFloor, rollingResistanceFactor } from '../core/ball-motion'
 import type { ColliderDef } from '../core/colliders'
-import { buildCourse, degToRad, FLOOR_TOP, rotateY, type Course } from '../core/course'
+import {
+  buildCourse,
+  degToRad,
+  floorHeightAt,
+  FLOOR_TOP,
+  rotateY,
+  type Course,
+} from '../core/course'
 import { LevelSchema } from '../core/level-schema'
 import { levelFiles } from '../core/levels'
 import type { Vec3 } from '../core/math'
@@ -89,8 +96,15 @@ function makeWorld(course: Course) {
     ball,
   )
   const ccd = createBallCcd(RAPIER, R)
-  /** Шаг как в игре: CCD включается, только когда впереди бортик (ball-ccd.ts). */
+  /**
+   * Шаг как в игре: быстрый мяч ведём вдоль поднимающегося пола (followRisingFloor),
+   * CCD включается, только когда впереди бортик (ball-ccd.ts).
+   */
   const step = () => {
+    const up = followRisingFloor(ball.translation(), ball.linvel(), R, DT, (x, z) =>
+      floorHeightAt(course, x, z),
+    )
+    if (up) ball.setLinvel(up, true)
     ccd.update(world, ball, DT)
     world.step()
   }

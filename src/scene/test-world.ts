@@ -5,9 +5,9 @@
  */
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Euler, Quaternion } from 'three'
-import { rollingResistanceFactor } from '../core/ball-motion'
+import { followRisingFloor, rollingResistanceFactor } from '../core/ball-motion'
 import type { ColliderDef } from '../core/colliders'
-import { rotateY, type Course } from '../core/course'
+import { floorHeightAt, rotateY, type Course } from '../core/course'
 import type { Vec3 } from '../core/math'
 import { DEFAULT_PHYSICS_CONFIG as C } from '../core/physics-config'
 import { createBallCcd } from './ball-ccd'
@@ -48,7 +48,7 @@ function addBox(
 export interface TestWorld {
   world: RAPIER.World
   ball: RAPIER.RigidBody
-  /** Шаг как в игре: CCD по ball-ccd.ts, сопротивление качению по Ball.tsx, затем world.step(). */
+  /** Шаг как в игре: подъём быстрого мяча по горке, CCD по ball-ccd.ts, сопротивление качению по Ball.tsx, затем world.step(). */
   step(): void
 }
 
@@ -91,6 +91,11 @@ export function makeCourseWorld(course: Course, beforeStep?: (w: TestWorld) => v
     ball,
     step() {
       beforeStep?.(tw)
+      // Как Ball.tsx: быстрый мяч ведём вдоль поднимающегося пола.
+      const up = followRisingFloor(ball.translation(), ball.linvel(), R, DT, (x, z) =>
+        floorHeightAt(course, x, z),
+      )
+      if (up) ball.setLinvel(up, true)
       ccd.update(world, ball, DT)
       down.origin = ball.translation()
       if (world.castRay(down, R + 0.02, true, undefined, undefined, undefined, ball)) {

@@ -9,9 +9,14 @@
  * Проверка — шар чуть меньше мяча, приподнятый на SKIN над его центром, протянутый вдоль
  * скорости (на горке — вдоль склона). Пол (trimesh-сетка трассы, включая горки) из проверки исключён;
  * бортики, препятствия и края тоннелей — боксы, их шар задевает.
+ *
+ * Невидимые потолки над горкой и площадкой — в группе пола, но быстрый мяч слетает с гребня горки
+ * прямо в них, и мягкая CCD пропускала его в потолок глубже центра. Поэтому, когда мяч летит вверх,
+ * отдельно проверяем коллайдеры группы пола выше мяча — это только потолки. Только в полёте:
+ * на полу жёсткая CCD срезает шаги о сетку, и мяч на выпуклом верху горки полз рывками.
  */
 import type RAPIER from '@dimforge/rapier3d-compat'
-import { CCD_PROBE_GROUPS } from './collision-groups'
+import { CCD_LID_PROBE_GROUPS, CCD_PROBE_GROUPS } from './collision-groups'
 
 type Rapier = typeof RAPIER
 
@@ -21,6 +26,8 @@ const SKIN = 0.012
 const LOOKAHEAD = 1.5
 /** Запас мягкой CCD вне стенок, в шагах пути. */
 const SOFT_LOOKAHEAD = 1.2
+/** Зазор под мячом, начиная с которого он считается летящим, м. */
+const AIR_GAP = 0.01
 
 export interface BallCcd {
   /** Вызывать перед каждым шагом физики. Возвращает, включена ли CCD на этот шаг. */
@@ -30,6 +37,12 @@ export interface BallCcd {
 export function createBallCcd(rapier: Rapier, radius: number): BallCcd {
   const probe = new rapier.Ball(radius - SKIN)
   const rot = { x: 0, y: 0, z: 0, w: 1 }
+  const down = new rapier.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 })
+  /** Мяч в воздухе: под ним нет пола ближе AIR_GAP. На полу жёсткая CCD срезала бы шаги о сетку. */
+  const airborne = (world: RAPIER.World, body: RAPIER.RigidBody, p: RAPIER.Vector) => {
+    down.origin = p
+    return !world.castRay(down, radius + AIR_GAP, true, undefined, undefined, undefined, body)
+  }
   return {
     update(world, body, dt) {
       const v = body.linvel()
@@ -59,7 +72,27 @@ export function createBallCcd(rapier: Rapier, radius: number): BallCcd {
         // и срезала шаги — мяч заезжал рывками и терял скорость.
         (c) => !c.isSensor() && c.shape.type !== rapier.ShapeType.TriMesh,
       )
-      const need = hit !== null
+      const lid =
+        hit === null && v.y > 0 && airborne(world, body, p)
+          ? world.castShape(
+              { x: p.x, y: p.y + SKIN, z: p.z },
+              rot,
+              { x: v.x / speed, y: v.y / speed, z: v.z / speed },
+              probe,
+              0,
+              speed * dt * LOOKAHEAD + radius,
+              true,
+              undefined,
+              CCD_LID_PROBE_GROUPS,
+              undefined,
+              body,
+              (c) =>
+                !c.isSensor() &&
+                c.shape.type !== rapier.ShapeType.TriMesh &&
+                c.translation().y > p.y + radius,
+            )
+          : null
+      const need = hit !== null || lid !== null
       if (body.isCcdEnabled() !== need) body.enableCcd(need)
       // Без стенки впереди — мягкая CCD: Rapier заранее видит подъём горки, и быстрый мяч не
       // проваливается в его начало (иначе решатель выбрасывал его вверх). У стенки мягкая CCD

@@ -8,7 +8,12 @@ import {
 } from '@react-three/rapier'
 import { useMemo, useRef } from 'react'
 import { FrontSide } from 'three'
-import { rollingResistanceFactor, StopDetector, type XYZ } from '../core/ball-motion'
+import {
+  followRisingFloor,
+  rollingResistanceFactor,
+  StopDetector,
+  type XYZ,
+} from '../core/ball-motion'
 import type { Vec3 } from '../core/math'
 import { getPhysicsConfig } from '../core/physics-config'
 import { events } from '../events'
@@ -22,6 +27,8 @@ interface BallProps {
   start: Vec3
   /** Ниже этой высоты мяч считается вылетевшим за трассу (F-30). */
   killY: number
+  /** Высота пола трассы в точке (null — пола нет): по ней быстрый мяч заезжает на горку. */
+  floorAt: (x: number, z: number) => number | null
   /** Мяч остановился после удара. steps — сколько шагов физики он катился. */
   onStopped: (position: Vec3, steps: number) => void
   /** Мяч упал ниже killY. */
@@ -30,7 +37,7 @@ interface BallProps {
 
 const ZERO = { x: 0, y: 0, z: 0 }
 
-export function Ball({ handle, start, killY, onStopped, onOut }: BallProps) {
+export function Ball({ handle, start, killY, floorAt, onStopped, onOut }: BallProps) {
   const config = usePhysicsConfig()
   const { rapier, world } = useRapier()
   const detector = useMemo(() => new StopDetector(), [])
@@ -47,8 +54,16 @@ export function Ball({ handle, start, killY, onStopped, onOut }: BallProps) {
   useBeforePhysicsStep(() => {
     const body = handle.body.current
     if (!body) return
-    ccd.update(world, body, world.timestep)
     const cfg = getPhysicsConfig().ball
+    const up = followRisingFloor(
+      body.translation(),
+      body.linvel(),
+      cfg.radius,
+      world.timestep,
+      floorAt,
+    )
+    if (up) body.setLinvel(up, true)
+    ccd.update(world, body, world.timestep)
     const v = body.linvel()
     prevVel.current = { x: v.x, y: v.y, z: v.z }
 

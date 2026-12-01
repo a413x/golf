@@ -184,37 +184,6 @@ export function slopeRise(profile: readonly SlopePoint[], z: number): number {
   return profile[profile.length - 1]![1]
 }
 
-/**
- * Страховка под полом горки: по наклонному боксу на каждый отрезок профиля, опущенному
- * на FLOOR_SINK под сетку, как боксы ровного пола. Локальные координаты тайла.
- */
-export function slopeSafetyBoxes(profile: readonly SlopePoint[]): Box[] {
-  const boxes: Box[] = []
-  for (let i = 1; i < profile.length; i++) {
-    const [z0, y0] = profile[i - 1]!
-    const [z1, y1] = profile[i]!
-    const len = Math.hypot(z1 - z0, y1 - y0)
-    if (len < 1e-6) continue
-    const angle = Math.atan2(y1 - y0, z1 - z0)
-    // Нормаль верхней грани наклонного бокса: (0, cos, −sin); центр — под серединой отрезка.
-    const depth = FLOOR_SINK + FLOOR_THICKNESS / 2
-    boxes.push({
-      shape: 'box',
-      // Чуть длиннее отрезка: соседние боксы перекрываются, щелей на изломах нет.
-      size: [TILE_SIZE, FLOOR_THICKNESS, len + 0.01],
-      position: [
-        0,
-        FLOOR_TOP + (y0 + y1) / 2 - depth * Math.cos(angle),
-        (z0 + z1) / 2 + depth * Math.sin(angle),
-      ],
-      // rotation.x = −angle поднимает +z бокса вверх (как Euler в three).
-      rotation: [-angle, 0, 0],
-      material: 'green',
-    })
-  }
-  return boxes
-}
-
 type P3 = readonly [x: number, y: number, z: number]
 
 /** Сборщик сетки пола: общие вершины по координатам, треугольники нормалью вверх. */
@@ -393,7 +362,6 @@ export function buildCourse(
         throw new CourseError(`${level.id}: горка «${tile.type}» не может быть лункой или без пола`)
       }
       placed.slope = def.slope
-      placed.colliders = [...def.colliders, ...slopeSafetyBoxes(def.slope)]
       mesh.slope(position, yaw, lift + FLOOR_TOP, def.slope)
     } else if (def.hole) {
       const local = rotateY(def.hole.position, yaw)

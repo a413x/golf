@@ -11,7 +11,6 @@ import {
   mergeCells,
   rotateY,
   slopeRise,
-  slopeSafetyBoxes,
 } from './course'
 import { LevelSchema, type Level } from './level-schema'
 
@@ -161,18 +160,11 @@ describe('горки и приподнятые тайлы', () => {
     expect(floorHeightAt(course, 0, 9)).toBeNull()
   })
 
-  it('боксы-страховка: приподнятые полы выше, у горки — наклонные боксы под её полом', () => {
+  it('боксы-страховка: приподнятые полы выше; под горкой боксов нет', () => {
     const raised = course.floors.find((f) => f.position[2] === 2)!
     expect(raised.position[1] + raised.size[1] / 2).toBeCloseTo(FLOOR_TOP + RAISED - 0.02)
     const ramp = course.tiles.find((t) => t.type === 'ramp')!
-    const boxes = slopeSafetyBoxes(RAMP_PROFILE)
-    expect(ramp.colliders).toEqual(expect.arrayContaining(boxes))
-    for (const b of boxes) {
-      // Середина верхней грани лежит на FLOOR_SINK под профилем.
-      const a = -b.rotation![0]
-      const top = [b.position[1] + Math.cos(a) * 0.0315, b.position[2] - Math.sin(a) * 0.0315]
-      expect(top[0]!).toBeCloseTo(FLOOR_TOP + slopeRise(RAMP_PROFILE, top[1]!) - 0.02, 2)
-    }
+    expect(ramp.colliders).toEqual(TILE_CATALOG['ramp']!.colliders)
   })
 
   it('приподнятая лунка: проём, стакан и isInCup на своей высоте; старт на приподнятом тайле', () => {
