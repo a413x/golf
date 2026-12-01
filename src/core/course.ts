@@ -95,6 +95,12 @@ export interface CourseTileDef extends TileDef {
    * `cell` со стороны −z до поворота), дорожка идёт вдоль +z. footprint — клетки на уровне пола
    * относительно `cell`.
    */
+  /**
+   * Дополнительная деталь поверх модели тайла: треугольники другой модели Kenney, центр которых
+   * в боксе clip (координаты той модели), — так ромб из `obstacle-diamond` ставится на развилку.
+   * Только для отрисовки, коллайдеры — в colliders тайла.
+   */
+  decor?: { model: string; clip: { min: Vec3; max: Vec3 } }
   /** Петля: мяч ведётся по её окружности (core/loop.ts). Только у тайла `loop`. */
   loop?: boolean
   track?: {

@@ -458,6 +458,15 @@ function slopeWalls(profile: readonly SlopePoint[], pieces = 5): ColliderDef[] {
   return walls
 }
 
+/** Сплошной ромб `obstacle-diamond`: квадрат со стороной 0,351 м, повёрнутый на 45°. */
+const DIAMOND: ColliderDef = {
+  shape: 'box',
+  size: [0.248 * Math.SQRT2, OBSTACLE_TOP - (FLOOR_TOP - 0.05), 0.248 * Math.SQRT2],
+  position: [0, (OBSTACLE_TOP + FLOOR_TOP - 0.05) / 2, 0],
+  rotation: [0, Math.PI / 4, 0],
+  material: 'wall',
+}
+
 const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   straight: { model: model('straight'), colliders: [wallX(-1), wallX(1)] },
   start: { model: model('start'), colliders: [wallX(-1), wallX(1)] },
@@ -594,16 +603,7 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   /** Ромб посередине клетки без бортиков. */
   'obstacle-diamond': {
     model: model('obstacle-diamond'),
-    // Сплошной ромб: квадрат со стороной 0,351 м, повёрнутый на 45°.
-    colliders: [
-      {
-        shape: 'box',
-        size: [0.248 * Math.SQRT2, OBSTACLE_TOP - (FLOOR_TOP - 0.05), 0.248 * Math.SQRT2],
-        position: [0, (OBSTACLE_TOP + FLOOR_TOP - 0.05) / 2, 0],
-        rotation: [0, Math.PI / 4, 0],
-        material: 'wall',
-      },
-    ],
+    colliders: [DIAMOND],
   },
   /** Дорожка, разделённая стенкой посередине на две полосы. */
   split: {
@@ -622,6 +622,20 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
       { shape: 'box', size: [WALL_T, h, WALL_T], position: [-0.45, y, -0.45], material: 'wall' },
       { shape: 'box', size: [WALL_T, h, WALL_T], position: [0.45, y, -0.45], material: 'wall' },
     ],
+  },
+  /** Т-развилка с ромбом посередине: мяч со входа уходит от ромба влево или вправо. */
+  'split-t-diamond': {
+    model: model('split-t'),
+    colliders: [
+      wallZ(1),
+      { shape: 'box', size: [WALL_T, h, WALL_T], position: [-0.45, y, -0.45], material: 'wall' },
+      { shape: 'box', size: [WALL_T, h, WALL_T], position: [0.45, y, -0.45], material: 'wall' },
+      DIAMOND,
+    ],
+    decor: {
+      model: model('obstacle-diamond'),
+      clip: { min: [-0.27, FLOOR_TOP + 0.003, -0.27], max: [0.27, 0.5, 0.27] },
+    },
   },
   /** Плавное сужение до 0,47 м посередине. */
   'narrow-round': {
@@ -819,5 +833,7 @@ for (const [type, mesh] of Object.entries(TRACK_MESHES)) {
 
 /** Все модели каталога: для предзагрузки. */
 export const ALL_MODELS: readonly string[] = [
-  ...new Set(Object.values(TILE_CATALOG).map((t) => t.model)),
+  ...new Set(
+    Object.values(TILE_CATALOG).flatMap((t) => [t.model, ...(t.decor ? [t.decor.model] : [])]),
+  ),
 ]

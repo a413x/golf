@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
 import { Vector3, type Material } from 'three'
 import type { ColliderDef, SurfaceMaterial } from '../core/colliders'
-import type { Course, PlacedTile } from '../core/course'
+import type { Course, CourseTileDef, PlacedTile } from '../core/course'
 import { collisionGroupsFor, FLOOR_COLLISION_GROUPS } from './collision-groups'
 import { usePhysicsConfig } from './usePhysicsConfig'
 import { HoleDecor } from './HoleDecor'
@@ -17,6 +17,7 @@ import {
   type SeeThroughBox,
 } from './see-through'
 import { applyTheme, useLevelTheme } from './theme'
+import { buildObstacleObject } from './elements/obstacle-model'
 import { rotateY } from '../core/course'
 import type { BallHandle } from './ball-handle'
 
@@ -59,6 +60,18 @@ function Model({
     return c
   }, [scene, theme, materials, fadePart, rawGeometry])
   return <primitive object={clone} />
+}
+
+/** Дополнительная деталь тайла (`decor` в каталоге): вырезка из другой модели Kenney. */
+function Decor({ decor }: { decor: NonNullable<CourseTileDef['decor']> }) {
+  const { scene } = useGLTF(url(decor.model))
+  const theme = useLevelTheme()
+  const object = useMemo(() => {
+    const o = buildObstacleObject(scene, { path: decor.model, clip: decor.clip })
+    applyTheme(o, theme)
+    return o
+  }, [scene, theme, decor])
+  return <primitive object={object} />
 }
 
 /** Тайл, сквозь который должно быть видно мяч (тоннели, замок): прозрачность по боксу тайла. */
@@ -170,6 +183,7 @@ function Tile({ tile, ball }: { tile: PlacedTile; ball: BallHandle }) {
         fadePart={def.fadePart}
         rawGeometry={Boolean(def.track)}
       />
+      {def.decor && <Decor decor={def.decor} />}
       {tile.colliders.map((c, i) => (
         <Collider key={i} def={c} />
       ))}
