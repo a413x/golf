@@ -174,8 +174,9 @@ const cellKey = (x: number, z: number) => `${x},${z}`
 
 /**
  * Клетки, где рисуется вода уровня: все клетки зон воды и клетки тайлов с неполным полом
- * (`partialFloor`), которые граничат с водой (в том числе по диагонали). Только для отрисовки:
- * сенсоры и проверки по-прежнему по зонам из JSON.
+ * (`partialFloor`), которые граничат с водой стороной. По диагонали — нет: вода, касающаяся клетки
+ * углом, с ней не соединяется, а под лункой у края мостика появлялся кусок бассейна с торчащими краями
+ * (плейтест, «Портал»). Только для отрисовки: сенсоры и проверки по-прежнему по зонам из JSON.
  */
 export function waterVisualCells(
   waters: readonly Pick<Water, 'from' | 'to'>[],
@@ -189,9 +190,13 @@ export function waterVisualCells(
     if (!t.partialFloor) continue
     const [x, z] = t.cell
     let near = false
-    for (let dz = -1; dz <= 1 && !near; dz++)
-      for (let dx = -1; dx <= 1 && !near; dx++)
-        if ((dx || dz) && isWater(x + dx, z + dz)) near = true
+    for (const [dx, dz] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const)
+      if (isWater(x + dx, z + dz)) near = true
     if (near) extra.push(t.cell)
   }
   for (const c of extra) set.set(cellKey(c[0], c[1]), c)

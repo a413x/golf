@@ -64,14 +64,14 @@ function fromCorner(speed: number): 'holed' | 'fell' | 'stopped' {
 }
 
 describe('«Финал»: без бортиков', () => {
-  it.each([1.5, 2, 2.5, 3, 3.5])(
+  it.each([1.5, 2, 2.5, 3, 3.5, 5])(
     'умеренный удар %d м/с от угла: бустер завозит мяч на горку, мяч останавливается в лунке',
     (speed) => {
       expect(fromCorner(speed)).toBe('holed')
     },
   )
 
-  it.each([5, 8])(
+  it.each([8, 12])(
     'сильный удар %d м/с от угла: мяч проскакивает лунку и падает с площадки',
     (speed) => {
       expect(fromCorner(speed)).toBe('fell')

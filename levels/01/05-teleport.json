@@ -23,8 +23,8 @@
       "cell": [0, 2],
       "motion": { "type": "rotate", "axis": "y", "period": 3 }
     },
-    { "kind": "water", "from": [3, 5], "to": [3, 5] },
-    { "kind": "water", "from": [3, 7], "to": [3, 7] },
+    { "kind": "water", "from": [3, 5], "to": [4, 5] },
+    { "kind": "water", "from": [3, 7], "to": [4, 7] },
     {
       "kind": "teleport",
       "id": "a",

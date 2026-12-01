@@ -123,6 +123,7 @@ describe('waterVisualCells и waterOuterEdges', () => {
   it('объединяет зоны и добавляет соседние тайлы с неполным полом', () => {
     const cells = waterVisualCells(waters as never, [
       { cell: [0, 1], partialFloor: true }, // рядом с водой
+      { cell: [0, 3], partialFloor: true }, // касается воды только углом
       { cell: [0, 5], partialFloor: true }, // далеко
       { cell: [0, 0], partialFloor: false }, // полный пол
     ])
