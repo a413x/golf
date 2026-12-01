@@ -1,12 +1,20 @@
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { DoubleSide, PlaneGeometry, type BufferAttribute, type Mesh } from 'three'
+import type { LevelTheme } from '../core/level-schema'
 import type { Vec3 } from '../core/math'
+import { useLevelTheme } from './theme'
 
 /** Радиус круга лунки: чуть больше визуальной лунки Kenney (0,067), чтобы закрыть её многоугольник. */
 const HOLE_RADIUS = 0.07
 const POLE = { height: 0.85, radius: 0.012 }
 const CLOTH = { width: 0.28, height: 0.18, segments: 10, wave: 0.025 }
+/** Цвет полотнища по теме: парк — красный, город — серый, Египет — жёлтый. */
+const CLOTH_COLOR: Record<LevelTheme, string> = {
+  park: '#ef4b3c',
+  city: '#8a9099',
+  egypt: '#f2c230',
+}
 
 /**
  * Круглая лунка поверх модели Kenney: у модели в ободе всего 12 вершин, лунка выглядела
@@ -30,6 +38,7 @@ function HoleRim() {
 /** Флажок: тонкий шест и полотнище, которое слегка колышется. Вместо модели Kenney с толстым шестом. */
 function Flag() {
   const cloth = useRef<Mesh>(null)
+  const theme = useLevelTheme()
   const geometry = useMemo(() => {
     const g = new PlaneGeometry(CLOTH.width, CLOTH.height, CLOTH.segments, 1)
     // Полотнище крепится левым краем к шесту.
@@ -64,7 +73,7 @@ function Flag() {
         position={[POLE.radius, POLE.height - CLOTH.height / 2 - 0.01, 0]}
         castShadow
       >
-        <meshStandardMaterial color="#ef4b3c" roughness={0.7} side={DoubleSide} />
+        <meshStandardMaterial color={CLOTH_COLOR[theme]} roughness={0.7} side={DoubleSide} />
       </mesh>
     </group>
   )

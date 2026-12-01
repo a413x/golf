@@ -1,23 +1,28 @@
 /**
- * Город под трассой и вокруг неё (тема `city`): асфальт, кварталы с тротуарами, дома и небоскрёбы.
- * Всё — одна склеенная геометрия с цветом вершин (один draw call), как долина парка (`Scenery.tsx`).
- * Окна рисует шейдер: сетка по мировым координатам на вертикальных гранях, без текстур.
+ * Город под трассой и вокруг неё (тема `city`): асфальт и кварталы с тротуарами — своей геометрией
+ * (один draw call), дома и небоскрёбы — модели Kenney City Kit Commercial (`public/models/kenney-city/`,
+ * CC0), по одной InstancedMesh на модель.
  *
  * Ближние к трассе дома ниже её уровня (камера кружит вокруг мяча и не должна упираться в стены),
- * дальше — выше, на горизонте небоскрёбы закрывают его и тонут в дымке.
+ * дальше — выше, на горизонте небоскрёбы; в самом дальнем кольце — упрощённые дома (low-detail).
+ * Модели грузятся только на городских уровнях; пока грузятся, видны асфальт и кварталы.
  */
-import { useMemo } from 'react'
+import { useGLTF } from '@react-three/drei'
+import { Suspense, useLayoutEffect, useMemo, useRef } from 'react'
 import {
   BoxGeometry,
   BufferGeometry,
-  Color,
-  CylinderGeometry,
-  MeshStandardMaterial,
+  Matrix4,
   PlaneGeometry,
+  Quaternion,
+  Vector3,
+  type InstancedMesh,
+  type Material,
+  type Mesh,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { CITY_PALETTE as P } from './palette'
-import { addClouds, GROUND_Y, pick, piece, rng } from './Scenery'
+import { GROUND_Y, pick, piece, rng } from './Scenery'
 
 /** Шаг сетки кварталов, м: квартал и улица. */
 const BLOCK = 9
@@ -28,18 +33,58 @@ const CITY_RADIUS = 95
 const PLAZA_MARGIN = 6
 /** Ближняя зона (от края трассы, м): дома заметно ниже уровня трассы. */
 const NEAR_ZONE = 14
-/** Высота этажа и шаг окон по горизонтали, м. */
-const FLOOR_H = 1.1
-const WINDOW_STEP = 1.2
+/** Дальше этого расстояния — упрощённые дома (low-detail). */
+const LOW_DETAIL_FROM = 62
+/** Высота тротуара квартала, м. */
+const CURB = 0.15
 
-/** Коробка с основанием в y = 0: удобно ставить на землю. */
+const base = `${import.meta.env.BASE_URL}models/kenney-city/`
+
+/** Модели City Kit: размеры основания и высота в единицах модели (сняты с GLB). */
+const MODELS = {
+  near: [
+    { name: 'building-a', w: 0.88, d: 0.94, h: 1.29 },
+    { name: 'building-b', w: 0.98, d: 0.94, h: 1.29 },
+    { name: 'building-c', w: 0.88, d: 1.1, h: 0.89 },
+    { name: 'building-d', w: 0.84, d: 0.9, h: 1.29 },
+    { name: 'building-h', w: 0.88, d: 1.0, h: 1.29 },
+  ],
+  mid: [
+    { name: 'building-f', w: 0.84, d: 1.03, h: 1.69 },
+    { name: 'building-g', w: 0.98, d: 0.92, h: 1.69 },
+    { name: 'building-k', w: 2.08, d: 0.94, h: 1.47 },
+    { name: 'building-l', w: 1.38, d: 1.4, h: 2.27 },
+    { name: 'building-m', w: 1.24, d: 1.24, h: 3.15 },
+  ],
+  tall: [
+    { name: 'building-skyscraper-a', w: 1.36, d: 1.36, h: 2.88 },
+    { name: 'building-skyscraper-b', w: 1.36, d: 1.36, h: 4.48 },
+    { name: 'building-skyscraper-c', w: 1.28, d: 1.38, h: 4.08 },
+    { name: 'building-skyscraper-d', w: 1.28, d: 1.38, h: 5.47 },
+    { name: 'building-skyscraper-e', w: 1.3, d: 1.24, h: 4.08 },
+  ],
+  far: [
+    { name: 'low-detail-building-a', w: 0.5, d: 0.5, h: 2.0 },
+    { name: 'low-detail-building-b', w: 0.5, d: 0.5, h: 2.23 },
+    { name: 'low-detail-building-c', w: 0.5, d: 0.5, h: 2.25 },
+    { name: 'low-detail-building-d', w: 0.5, d: 0.5, h: 1.75 },
+    { name: 'low-detail-building-g', w: 0.5, d: 0.5, h: 2.0 },
+    { name: 'low-detail-building-h', w: 0.5, d: 0.5, h: 2.1 },
+    { name: 'low-detail-building-l', w: 0.5, d: 0.5, h: 1.85 },
+    { name: 'low-detail-building-m', w: 0.5, d: 0.5, h: 1.98 },
+  ],
+} as const
+
+type CityModel = (typeof MODELS)[keyof typeof MODELS][number]
+
 const box = () => new BoxGeometry(1, 1, 1).translate(0, 0.5, 0)
 
-function buildCity(radius: number) {
+/** Асфальт и тротуары кварталов; дома — по участкам, высота по удалению от трассы. */
+function layoutCity(radius: number) {
   const rand = rng(20261201)
   const parts: BufferGeometry[] = []
+  const lots: { x: number; z: number; size: number; maxH: number; dist: number }[] = []
 
-  // Асфальт: одна большая плита.
   parts.push(
     piece(
       new PlaneGeometry(CITY_RADIUS * 2.2, CITY_RADIUS * 2.2).rotateX(-Math.PI / 2),
@@ -59,89 +104,72 @@ function buildCity(radius: number) {
       if (dist > CITY_RADIUS) continue
       // Площадь под трассой свободна: там лежит её тень.
       if (Math.max(Math.abs(cx), Math.abs(cz)) - BLOCK / 2 < plaza) continue
-      // Тротуар квартала.
-      parts.push(piece(box(), pick(P.pavement, rand), [cx, GROUND_Y, cz], [BLOCK, 0.15, BLOCK]))
-      // Высота: у трассы низкие дома, дальше выше, на горизонте небоскрёбы.
+      parts.push(piece(box(), pick(P.pavement, rand), [cx, GROUND_Y, cz], [BLOCK, CURB, BLOCK]))
       const edge = dist - radius
-      const maxH = edge < NEAR_ZONE ? -GROUND_Y - 3 : Math.min(42, 6 + (edge - NEAR_ZONE) * 0.9)
-      const lots = rand() < 0.35 ? 1 : 4
-      for (let k = 0; k < lots; k++) {
-        const size = lots === 1 ? BLOCK - 1.6 : BLOCK / 2 - 1
-        const ox = lots === 1 ? 0 : (k % 2 ? 1 : -1) * (BLOCK / 4)
-        const oz = lots === 1 ? 0 : (k < 2 ? 1 : -1) * (BLOCK / 4)
-        const w = size * (0.7 + rand() * 0.3)
-        const d = size * (0.7 + rand() * 0.3)
-        const h = Math.max(2.2, maxH * (0.45 + rand() * 0.55))
-        const x = cx + ox
-        const z = cz + oz
-        const base = GROUND_Y + 0.15
-        parts.push(piece(box(), pick(P.buildings, rand), [x, base, z], [w, h, d]))
-        // Уступ у высоких: верхний ярус уже основания.
-        let top = base + h
-        if (h > 12 && rand() < 0.6) {
-          const h2 = h * (0.2 + rand() * 0.25)
-          parts.push(piece(box(), pick(P.buildings, rand), [x, top, z], [w * 0.65, h2, d * 0.65]))
-          top += h2
-        }
-        // Крыша: надстройка, у небоскрёбов — антенна.
-        parts.push(piece(box(), P.roof, [x + w * 0.15, top, z - d * 0.1], [w * 0.3, 0.6, d * 0.3]))
-        if (h > 24 && rand() < 0.5)
-          parts.push(
-            piece(new CylinderGeometry(0.06, 0.08, 1, 5), P.roof, [x, top + 2, z], [1, 4, 1]),
-          )
+      const maxH = edge < NEAR_ZONE ? -GROUND_Y - 3 : Math.min(44, 7 + (edge - NEAR_ZONE) * 0.95)
+      const four = rand() < 0.7
+      const size = four ? BLOCK / 2 - 0.6 : BLOCK - 1.2
+      for (let k = 0; k < (four ? 4 : 1); k++) {
+        const ox = four ? (k % 2 ? 1 : -1) * (BLOCK / 4) : 0
+        const oz = four ? (k < 2 ? 1 : -1) * (BLOCK / 4) : 0
+        lots.push({ x: cx + ox, z: cz + oz, size, maxH, dist })
       }
     }
 
-  addClouds(parts, rand, P.cloud)
-  const merged = mergeGeometries(parts)
+  const ground = mergeGeometries(parts)
   parts.forEach((p) => p.dispose())
-  return merged
+
+  // Дом на участок: набор моделей по высоте зоны, масштаб — под высоту, но не шире участка.
+  const placements = new Map<string, Matrix4[]>()
+  const q = new Quaternion()
+  const up = new Vector3(0, 1, 0)
+  for (const lot of lots) {
+    const set: readonly CityModel[] =
+      lot.dist > LOW_DETAIL_FROM
+        ? MODELS.far
+        : lot.maxH <= 4.5
+          ? MODELS.near
+          : lot.maxH <= 16
+            ? MODELS.mid
+            : MODELS.tall
+    const model = pick(set, rand)
+    const target = lot.maxH * (0.55 + rand() * 0.45)
+    const scale = Math.min(target / model.h, lot.size / Math.max(model.w, model.d))
+    const m = new Matrix4().compose(
+      new Vector3(lot.x, GROUND_Y + CURB, lot.z),
+      q.setFromAxisAngle(up, Math.floor(rand() * 4) * (Math.PI / 2)),
+      new Vector3(scale, scale, scale),
+    )
+    const list = placements.get(model.name) ?? []
+    list.push(m)
+    placements.set(model.name, list)
+  }
+  return { ground, placements }
 }
 
-/**
- * Материал домов: цвет вершин плюс окна шейдером. На вертикальных гранях выше первого метра
- * от земли — сетка окон (этаж FLOOR_H, шаг WINDOW_STEP) цвета стекла; крыши и асфальт без окон.
- */
-function buildingMaterial() {
-  const m = new MeshStandardMaterial({
-    vertexColors: true,
-    flatShading: true,
-    roughness: 0.95,
-    metalness: 0,
-    envMapIntensity: 0.6,
-  })
-  const glass = new Color(P.glass)
-  m.onBeforeCompile = (shader) => {
-    shader.uniforms.uGlass = { value: glass }
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nvarying vec3 vCityPos;\nvarying vec3 vCityNormal;',
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-vCityPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-vCityNormal = normalize(mat3(modelMatrix) * objectNormal);`,
-      )
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nvarying vec3 vCityPos;\nvarying vec3 vCityNormal;\nuniform vec3 uGlass;',
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-if (abs(vCityNormal.y) < 0.3 && vCityPos.y > ${(GROUND_Y + 1.2).toFixed(2)}) {
-  float u = abs(vCityNormal.x) > 0.5 ? vCityPos.z : vCityPos.x;
-  vec2 cell = fract(vec2(u / ${WINDOW_STEP.toFixed(2)}, vCityPos.y / ${FLOOR_H.toFixed(2)}));
-  float win = step(0.18, cell.x) * step(cell.x, 0.82) * step(0.25, cell.y) * step(cell.y, 0.8);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uGlass, win * 0.85);
-}`,
-      )
-  }
-  m.customProgramCacheKey = () => 'city-buildings'
-  return m
+/** Все копии одной модели City Kit одной InstancedMesh. */
+function ModelInstances({ name, matrices }: { name: string; matrices: readonly Matrix4[] }) {
+  const { scene } = useGLTF(`${base}${name}.glb`)
+  const mesh = useRef<InstancedMesh>(null)
+  const { geometry, material } = useMemo(() => {
+    scene.updateMatrixWorld(true)
+    let found: Mesh | null = null
+    scene.traverse((o) => {
+      if (!found && (o as Mesh).isMesh) found = o as Mesh
+    })
+    const src = found as unknown as Mesh
+    const g = src.geometry.clone().applyMatrix4(src.matrixWorld)
+    return { geometry: g, material: src.material as Material }
+  }, [scene])
+  useLayoutEffect(() => {
+    const m = mesh.current
+    if (!m) return
+    matrices.forEach((matrix, i) => m.setMatrixAt(i, matrix))
+    m.instanceMatrix.needsUpdate = true
+    m.computeBoundingSphere()
+  }, [matrices])
+  useLayoutEffect(() => () => geometry.dispose(), [geometry])
+  return <instancedMesh ref={mesh} args={[geometry, material, matrices.length]} />
 }
 
 /** Город вокруг трассы. radius — полудиагональ трассы: дома не ближе её края плюс площадь. */
@@ -152,7 +180,18 @@ export function CityScenery({
   center: readonly [number, number]
   radius: number
 }) {
-  const geometry = useMemo(() => buildCity(radius), [radius])
-  const material = useMemo(() => buildingMaterial(), [])
-  return <mesh geometry={geometry} material={material} position={[center[0], 0, center[1]]} />
+  const { ground, placements } = useMemo(() => layoutCity(radius), [radius])
+  useLayoutEffect(() => () => ground.dispose(), [ground])
+  return (
+    <group position={[center[0], 0, center[1]]}>
+      <mesh geometry={ground}>
+        <meshStandardMaterial vertexColors flatShading roughness={1} metalness={0} />
+      </mesh>
+      <Suspense fallback={null}>
+        {[...placements].map(([name, matrices]) => (
+          <ModelInstances key={name} name={name} matrices={matrices} />
+        ))}
+      </Suspense>
+    </group>
+  )
 }

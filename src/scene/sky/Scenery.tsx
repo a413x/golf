@@ -229,3 +229,30 @@ export function Scenery({ center }: { center: readonly [number, number] }) {
     </mesh>
   )
 }
+
+/**
+ * Облака отдельным объектом: белые, без тумана (в общей геометрии пейзажа туман красил их в цвет
+ * дымки — в пустыне в песочный). Высоко над трассой, тени не отбрасывают.
+ */
+export function Clouds({ center, seed }: { center: readonly [number, number]; seed: number }) {
+  const geometry = useMemo(() => {
+    const parts: BufferGeometry[] = []
+    addClouds(parts, rng(seed), '#ffffff')
+    const merged = mergeGeometries(parts)
+    parts.forEach((p) => p.dispose())
+    return merged
+  }, [seed])
+  return (
+    <mesh geometry={geometry} position={[center[0], 0, center[1]]}>
+      <meshStandardMaterial
+        vertexColors
+        flatShading
+        roughness={1}
+        metalness={0}
+        fog={false}
+        emissive="#ffffff"
+        emissiveIntensity={0.35}
+      />
+    </mesh>
+  )
+}

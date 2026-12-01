@@ -1,13 +1,17 @@
 import { useGLTF } from '@react-three/drei'
 import { CuboidCollider, RigidBody, TrimeshCollider, useRapier } from '@react-three/rapier'
+import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
+import { Vector3, type Material } from 'three'
 import type { ColliderDef, SurfaceMaterial } from '../core/colliders'
 import type { Course, PlacedTile } from '../core/course'
 import { collisionGroupsFor, FLOOR_COLLISION_GROUPS } from './collision-groups'
 import { usePhysicsConfig } from './usePhysicsConfig'
 import { HoleDecor } from './HoleDecor'
 import { ALL_MODELS, TILE_CATALOG } from './tiles/catalog'
+import { fadeMaterials, insideBox, ownMaterials, type SeeThroughBox } from './see-through'
 import { applyTheme, useLevelTheme } from './theme'
+import { rotateY } from '../core/course'
 import type { BallHandle } from './ball-handle'
 
 const base = import.meta.env.BASE_URL
@@ -16,7 +20,7 @@ const url = (path: string) => `${base}${path}`
 ALL_MODELS.forEach((m) => useGLTF.preload(url(m)))
 
 /** Модель Kenney. Сцена GLTF клонируется: один тайл может стоять в нескольких клетках. */
-function Model({ path }: { path: string }) {
+function Model({ path, materials }: { path: string; materials?: Set<Material> }) {
   const { scene } = useGLTF(url(path))
   const theme = useLevelTheme()
   const clone = useMemo(() => {
@@ -26,9 +30,31 @@ function Model({ path }: { path: string }) {
       o.receiveShadow = true
     })
     applyTheme(c, theme)
+    if (materials) ownMaterials(c, materials)
     return c
-  }, [scene, theme])
+  }, [scene, theme, materials])
   return <primitive object={clone} />
+}
+
+/** Тайл, сквозь который должно быть видно мяч (тоннели, замок): прозрачность по боксу тайла. */
+function useSeeThrough(tile: PlacedTile, box: SeeThroughBox | undefined, ball: BallHandle) {
+  const materials = useMemo(() => new Set<Material>(), [])
+  const state = useMemo(() => ({ opacity: 1, ball: new Vector3() }), [])
+  useFrame((_, dt) => {
+    const mesh = ball.mesh.current
+    if (!box || !mesh) return
+    mesh.getWorldPosition(state.ball)
+    const local = rotateY(
+      [
+        state.ball.x - tile.position[0],
+        state.ball.y - tile.position[1],
+        state.ball.z - tile.position[2],
+      ],
+      -tile.yaw,
+    )
+    fadeMaterials(materials, state, insideBox(box, local), dt)
+  })
+  return box ? materials : undefined
 }
 
 function useSurface() {
@@ -81,11 +107,12 @@ function FloorMesh({ course }: { course: Course }) {
   )
 }
 
-function Tile({ tile }: { tile: PlacedTile }) {
+function Tile({ tile, ball }: { tile: PlacedTile; ball: BallHandle }) {
   const def = TILE_CATALOG[tile.type]!
+  const materials = useSeeThrough(tile, def.seeThrough, ball)
   return (
     <group position={[...tile.position]} rotation-y={tile.yaw}>
-      <Model path={def.model} />
+      <Model path={def.model} materials={materials} />
       {tile.colliders.map((c, i) => (
         <Collider key={i} def={c} />
       ))}
@@ -106,7 +133,7 @@ export function Level({ course, ball }: { course: Course; ball: BallHandle }) {
           <Collider key={`f${i}`} def={f} />
         ))}
         {course.tiles.map((t) => (
-          <Tile key={`${t.cell[0]},${t.cell[1]}`} tile={t} />
+          <Tile key={`${t.cell[0]},${t.cell[1]}`} tile={t} ball={ball} />
         ))}
         {course.holes.map((h, i) => (
           <group key={`h${i}`}>

@@ -818,13 +818,16 @@
   }
 }
 
-/* Экран выбора уровня: сетка карточек. */
+/*
+ * Экран выбора уровня: сетка карточек. Три колонки, ширина сетки зависит и от высоты окна:
+ * два ряда карточек (шесть уровней) помещаются в экран без прокрутки.
+ */
 .ui-levels {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1.4em;
-  padding: 2.4em 6%;
+  gap: 1em;
+  padding: 1.6em 4%;
   overflow-y: auto;
 }
 
@@ -832,7 +835,7 @@
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  width: min(60em, 100%);
+  width: min(54em, 100%);
 }
 
 .ui-levels__head .ui-btn {
@@ -841,7 +844,7 @@
 
 .ui-levels__title {
   margin: 0;
-  font-size: 2.2em;
+  font-size: 1.9em;
   font-weight: 900;
   color: #fff;
   text-shadow:
@@ -851,10 +854,16 @@
 
 .ui-levels__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15em, 18em));
-  justify-content: center;
-  gap: 1.2em;
-  width: min(60em, 100%);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1em;
+  /* Высота двух рядов ≈ 2 · (ширина колонки · 9/16 + текст карточки) + шапка: не выше окна. */
+  width: min(54em, 100%, calc((100vh - 22em) * 2.6));
+}
+
+@media (max-width: 40em) {
+  .ui-levels__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .ui-level {
@@ -872,7 +881,7 @@
 
 .ui-level__preview {
   position: relative;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 16 / 9;
   background: var(--ui-sky);
 }
 
@@ -912,13 +921,14 @@
 .ui-level__body {
   display: grid;
   align-content: start;
-  gap: 0.25em;
-  padding: 0.9em 1.1em 1.1em;
+  gap: 0.15em;
+  padding: 0.6em 0.85em 0.8em;
+  font-size: 0.92em;
 }
 
 .ui-level__name {
-  margin: 0 0 0.15em;
-  font-size: 1.4em;
+  margin: 0 0 0.1em;
+  font-size: 1.25em;
   font-weight: 900;
 }
 
@@ -937,7 +947,8 @@
 .ui-level__actions {
   display: flex;
   gap: 0.5em;
-  margin-top: 0.6em;
+  margin-top: 0.45em;
+  font-size: 0.9em;
 }
 
 .ui-level__actions .ui-btn--primary {

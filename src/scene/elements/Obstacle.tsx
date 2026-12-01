@@ -16,11 +16,12 @@ import {
   type RapierRigidBody,
 } from '@react-three/rapier'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Vector3, type Material, type Mesh } from 'three'
+import { Vector3, type Material } from 'three'
 import type { ColliderDef, SurfaceMaterial } from '../../core/colliders'
 import { cellCenter, degToRad, rotateY } from '../../core/course'
 import { obstaclePose, type Pose } from '../../core/obstacle-motion'
 import { DEBUG_ENABLED } from '../../debug/flag'
+import { fadeMaterials, insideBox, ownMaterials } from '../see-through'
 import { applyTheme, useLevelTheme } from '../theme'
 import { usePhysicsConfig } from '../usePhysicsConfig'
 import { buildObstacleObject } from './obstacle-model'
@@ -46,26 +47,13 @@ function Model({ def, materials }: { def: ObstacleModel; materials?: Materials }
   const object = useMemo(() => {
     const o = buildObstacleObject(scene, def)
     applyTheme(o, theme)
-    if (materials) {
-      // Свои копии материалов: прозрачность не должна задеть другие модели из того же GLB.
-      o.traverse((child) => {
-        const mesh = child as Mesh
-        if (!mesh.isMesh) return
-        const own = Array.isArray(mesh.material)
-          ? mesh.material.map((m) => m.clone())
-          : mesh.material.clone()
-        mesh.material = own
-        for (const m of Array.isArray(own) ? own : [own]) materials.add(m)
-      })
-    }
+    if (materials) ownMaterials(o, materials)
     return o
   }, [scene, def, materials, theme])
   return <primitive object={object} />
 }
 
-/** Прозрачность препятствия, когда мяч внутри: видно мяч и куда целиться. */
-const SEE_THROUGH_OPACITY = 0.25
-const SEE_THROUGH_SHARPNESS = 8
+/** Прозрачность препятствия, когда мяч внутри: видно мяч и куда целиться (scene/see-through.ts). */
 
 function useSeeThrough(
   def: ObstacleDef,
@@ -84,22 +72,7 @@ function useSeeThrough(
       [state.ball.x - cx, state.ball.y, state.ball.z - cz],
       -degToRad(element.rot),
     )
-    const inside =
-      x >= box.min[0] &&
-      x <= box.max[0] &&
-      y >= box.min[1] &&
-      y <= box.max[1] &&
-      z >= box.min[2] &&
-      z <= box.max[2]
-    const target = inside ? SEE_THROUGH_OPACITY : 1
-    state.opacity +=
-      (target - state.opacity) * (1 - Math.exp(-SEE_THROUGH_SHARPNESS * Math.min(dt, 0.1)))
-    const opaque = state.opacity > 0.99
-    for (const m of materials) {
-      m.transparent = !opaque
-      m.depthWrite = opaque
-      m.opacity = opaque ? 1 : state.opacity
-    }
+    fadeMaterials(materials, state, insideBox(box, [x, y, z]), dt)
   })
   return def.seeThrough ? materials : undefined
 }

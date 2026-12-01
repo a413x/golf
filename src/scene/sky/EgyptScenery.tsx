@@ -1,6 +1,6 @@
 /**
  * Пустыня под трассой и вокруг (тема `egypt`): песок с дюнами, пирамиды на горизонте, обелиски
- * с позолоченными верхушками, пальмы оазиса и камни. Всё — одна склеенная геометрия с цветом
+ * с позолоченными верхушками и камни; облака — отдельно, белые (`Clouds`). Всё — одна склеенная геометрия с цветом
  * вершин (один draw call), как долина парка (`Scenery.tsx`).
  *
  * Рядом с трассой всё ниже её уровня (камера кружит вокруг мяча), дальше — выше; большие пирамиды
@@ -12,14 +12,13 @@ import {
   BufferGeometry,
   Color,
   ConeGeometry,
-  CylinderGeometry,
   Float32BufferAttribute,
   IcosahedronGeometry,
   PlaneGeometry,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { EGYPT_PALETTE as P } from './palette'
-import { addClouds, GROUND_Y, pick, piece, rng } from './Scenery'
+import { Clouds, GROUND_Y, pick, piece, rng } from './Scenery'
 
 /** Ровная площадка под трассой, м сверх её полудиагонали: там лежит тень. */
 const FLAT_MARGIN = 5
@@ -64,37 +63,63 @@ function buildSand(rand: () => number, flat: number) {
   return geo
 }
 
-/** Пирамида: четырёхгранный конус, грани вдоль осей, основание на песке. */
+/** Самая низкая точка песка под квадратом со стороной size вокруг (x, z). */
+function lowestDune(x: number, z: number, size: number, flat: number) {
+  let low = Infinity
+  const h = size / 2
+  for (let i = 0; i <= 4; i++)
+    for (let j = 0; j <= 4; j++)
+      low = Math.min(low, duneY(x - h + (i * size) / 4, z - h + (j * size) / 4, flat))
+  return low
+}
+
+/**
+ * Пирамида: четырёхгранный конус, грани вдоль осей. Основание опущено до самой низкой точки песка
+ * под ним: на дюнах углы основания не висят в воздухе, лишнее уходит в песок.
+ */
 function pyramid(x: number, z: number, base: number, height: number, flat: number, color: string) {
+  const sink = height * 0.06
   return piece(
-    new ConeGeometry(base / Math.SQRT2, height, 4, 1).translate(0, height / 2, 0),
+    new ConeGeometry(base / Math.SQRT2, height + sink, 4, 1).translate(0, (height + sink) / 2, 0),
     color,
-    [x, duneY(x, z, flat) - 0.3, z],
+    [x, lowestDune(x, z, base, flat) - sink, z],
     [1, 1, 1],
     Math.PI / 4,
   )
 }
+
+/** Пирамиды не пересекаются: квадраты оснований с зазором не перекрываются. */
+type Placed = { x: number; z: number; half: number }
+const overlaps = (list: readonly Placed[], x: number, z: number, half: number) =>
+  list.some((p) => Math.abs(p.x - x) < p.half + half + 3 && Math.abs(p.z - z) < p.half + half + 3)
 
 function buildDesert(radius: number) {
   const rand = rng(20261202)
   const flat = radius + FLAT_MARGIN
   const parts: BufferGeometry[] = [buildSand(rand, flat)]
 
-  // Большие пирамиды на горизонте: тройка, как в Гизе, и одиночные подальше.
+  // Большие пирамиды на горизонте: тройка, как в Гизе, и одиночные. Каждая встаёт, только если
+  // не задевает уже поставленные; иначе пробуем другое место.
+  const placed: Placed[] = []
+  const place = (a: number, d: number, base: number, color: string) => {
+    for (let tries = 0; tries < 12; tries++) {
+      const x = Math.cos(a) * d
+      const z = Math.sin(a) * d
+      if (!overlaps(placed, x, z, base / 2)) {
+        placed.push({ x, z, half: base / 2 })
+        parts.push(pyramid(x, z, base, base * 0.7, flat, color))
+        return
+      }
+      a += 0.12
+    }
+  }
   const giza = rand() * Math.PI * 2
-  const gx = Math.cos(giza) * 40
-  const gz = Math.sin(giza) * 40
-  parts.push(pyramid(gx, gz, 34, 24, flat, P.stone[0]))
-  // Соседние пирамиды — вдоль касательной к кругу, на том же расстоянии от трассы.
-  const tx = -Math.sin(giza)
-  const tz = Math.cos(giza)
-  parts.push(pyramid(gx + tx * 24, gz + tz * 24, 26, 18, flat, P.stone[2]))
-  parts.push(pyramid(gx + tx * 40, gz + tz * 40, 15, 10, flat, P.stone[1]))
+  place(giza, 42, 30, P.stone[0])
+  place(giza + 0.75, 48, 22, P.stone[2])
+  place(giza + 1.3, 44, 14, P.stone[1])
   for (let i = 0; i < 5; i++) {
-    const a = giza + Math.PI * (0.5 + rand() * 1.2)
-    const d = 38 + rand() * 18
-    const b = 8 + rand() * 12
-    parts.push(pyramid(Math.cos(a) * d, Math.sin(a) * d, b, b * 0.7, flat, pick(P.stone, rand)))
+    const b = 8 + rand() * 10
+    place(giza + Math.PI * (0.6 + rand() * 1.1), 38 + rand() * 16, b, pick(P.stone, rand))
   }
 
   // Обелиски: кольцо подальше от трассы, верх ниже уровня трассы вблизи.
@@ -125,38 +150,6 @@ function buildDesert(radius: number) {
     )
   }
 
-  // Пальмы оазиса: изогнутый ствол из двух цилиндров и веер листьев.
-  for (let i = 0; i < 24; i++) {
-    const a = rand() * Math.PI * 2
-    const d = flat + 1 + rand() * 22
-    const x = Math.cos(a) * d
-    const z = Math.sin(a) * d
-    const y = duneY(x, z, flat)
-    const s = 0.8 + rand() * 0.5
-    const lean = (rand() - 0.5) * 0.5
-    parts.push(
-      piece(new CylinderGeometry(0.09, 0.13, 1.4, 6), P.trunk, [x, y + 0.7 * s, z], [s, s, s]),
-    )
-    parts.push(
-      piece(
-        new CylinderGeometry(0.07, 0.09, 1.4, 6),
-        P.trunk,
-        [x + lean * s, y + 2 * s, z],
-        [s, s, s],
-      ),
-    )
-    const top = y + 2.7 * s
-    const leaves = 6
-    for (let k = 0; k < leaves; k++) {
-      const yaw = (k / leaves) * Math.PI * 2 + rand() * 0.4
-      // Лист — приплюснутый трёхгранный конус, остриём наружу и чуть вниз.
-      const leaf = new ConeGeometry(0.22, 1.5, 3, 1)
-        .rotateZ(-Math.PI / 2 - 0.35)
-        .translate(0.7, -0.15, 0)
-      parts.push(piece(leaf, pick(P.leaves, rand), [x + lean * s, top, z], [s, s * 0.5, s], yaw))
-    }
-  }
-
   // Камни.
   for (let i = 0; i < 30; i++) {
     const a = rand() * Math.PI * 2
@@ -176,7 +169,6 @@ function buildDesert(radius: number) {
     )
   }
 
-  addClouds(parts, rand, P.cloud)
   const merged = mergeGeometries(parts)
   parts.forEach((p) => p.dispose())
   return merged
@@ -192,14 +184,17 @@ export function EgyptScenery({
 }) {
   const geometry = useMemo(() => buildDesert(radius), [radius])
   return (
-    <mesh geometry={geometry} position={[center[0], 0, center[1]]}>
-      <meshStandardMaterial
-        vertexColors
-        flatShading
-        roughness={1}
-        metalness={0}
-        envMapIntensity={0.6}
-      />
-    </mesh>
+    <>
+      <mesh geometry={geometry} position={[center[0], 0, center[1]]}>
+        <meshStandardMaterial
+          vertexColors
+          flatShading
+          roughness={1}
+          metalness={0}
+          envMapIntensity={0.6}
+        />
+      </mesh>
+      <Clouds center={center} seed={20261203} />
+    </>
   )
 }
