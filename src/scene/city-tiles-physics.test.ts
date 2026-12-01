@@ -144,4 +144,27 @@ describe('выступы сужений сплошные', () => {
     },
     60_000,
   )
+
+  // Плейтест: мяч, подлетевший над выступом (лопасть мельницы, кочка), оставался лежать на его
+  // невидимом верху — казалось, что он утонул в выступе. Мяч должен скатиться обратно на пол.
+  it.each(['narrow-round', 'narrow-block', 'narrow-square'])(
+    '%s: подлетевший над выступом мяч на нём не остаётся',
+    (type) => {
+      const course = lane(type)
+      for (const [x, vx] of [
+        [0.15, 1],
+        [-0.15, -1],
+        [0.2, 2],
+      ] as const)
+        for (const vy of [2.5, 3.5]) {
+          const tw = makeCourseWorld(course)
+          tw.ball.setTranslation({ x, y: floorHeightAt(course, x, 2)! + R, z: 2 }, true)
+          for (let i = 0; i < 5; i++) tw.step()
+          tw.ball.setLinvel({ x: vx, y: vy, z: 0 }, true)
+          for (let i = 0; i < 300; i++) tw.step()
+          const p = tw.ball.translation()
+          expect(p.y, `вверх ${vy}, из x = ${x}: ${JSON.stringify(p)}`).toBeLessThan(0.15)
+        }
+    },
+  )
 })

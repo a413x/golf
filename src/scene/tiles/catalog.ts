@@ -202,14 +202,30 @@ const asLaneWall = (c: ColliderDef): ColliderDef =>
     : c
 
 /**
+ * Верх коллайдеров выступов сужений: невидимо выше бортика. На широком плоском верху выступа
+ * высотой с бортик (0,3 м при видимых 0,15) мяч, подлетевший от лопасти мельницы или кочки,
+ * оставался лежать — казалось, что он утонул в выступе (плейтест).
+ */
+const INSERT_TOP = 0.8
+const INSERT_H = INSERT_TOP - FLOOR_TOP
+const INSERT_Y = FLOOR_TOP + INSERT_H / 2
+const asInsertWall = (c: ColliderDef): ColliderDef =>
+  c.shape === 'box'
+    ? {
+        ...c,
+        size: [c.size[0], INSERT_H, c.size[2]],
+        position: [c.position[0], INSERT_Y, c.position[2]],
+      }
+    : c
+
+/**
  * Сплошной выступ сужения у бортика стороны side (1 — +x, −1 — −x) по контуру pts (вершины для
- * стороны +x): гладкая лицевая стенка вдоль контура и заливка боксами от контура до бортика. Высота —
- * как у бортиков. Тонкие стенки по контуру были полыми: мяч, подпрыгнув или пробив стенку, застревал
+ * стороны +x): гладкая лицевая стенка вдоль контура и заливка боксами от контура до бортика, до INSERT_TOP. Тонкие стенки по контуру были полыми: мяч, подпрыгнув или пробив стенку, застревал
  * внутри выступа (плейтест).
  */
 function insert(pts: readonly (readonly [number, number])[], side: 1 | -1): ColliderDef[] {
   const contour = side === 1 ? pts : mirrorX(pts)
-  const face = polyWalls(contour, [side * 0.5, 0]).map(asLaneWall)
+  const face = polyWalls(contour, [side * 0.5, 0]).map(asInsertWall)
   const fill: ColliderDef[] = []
   for (let i = 1; i < pts.length; i++) {
     const [xa, za] = pts[i - 1]!
@@ -221,8 +237,8 @@ function insert(pts: readonly (readonly [number, number])[], side: 1 | -1): Coll
     if (z1 - z0 < 1e-3 || x1 - x0 < 1e-3) continue
     fill.push({
       shape: 'box',
-      size: [x1 - x0, h, z1 - z0],
-      position: [side * ((x0 + x1) / 2), y, (z0 + z1) / 2],
+      size: [x1 - x0, INSERT_H, z1 - z0],
+      position: [side * ((x0 + x1) / 2), INSERT_Y, (z0 + z1) / 2],
       material: 'wall',
     })
   }
