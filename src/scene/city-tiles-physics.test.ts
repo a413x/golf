@@ -112,3 +112,36 @@ describe('городские тайлы: стенки и блоки держат
     expect(maxZ).toBeLessThan(2.1)
   })
 })
+
+describe('выступы сужений сплошные', () => {
+  // Плейтест: мяч оказывался внутри полого выступа (видна только макушка над блоком).
+  it.each(['narrow-round', 'narrow-block', 'narrow-square'])(
+    '%s: удары под углом в выступ не загоняют мяч внутрь',
+    (type) => {
+      const course = lane(type)
+      // С подскоком: мяч перелетал низкую стенку выступа и падал внутрь.
+      for (const speed of [5, 12, 25])
+        for (const vy of [0, 1.5, 2.5])
+          for (const [x, vx] of [
+            [0.15, 0.4],
+            [-0.15, -0.4],
+            [0.3, 0],
+            [-0.3, 0],
+          ] as const) {
+            const tw = makeCourseWorld(course)
+            tw.ball.setTranslation({ x, y: floorHeightAt(course, x, 0.6)! + R, z: 0.6 }, true)
+            for (let i = 0; i < 5; i++) tw.step()
+            tw.ball.setLinvel({ x: vx * speed, y: vy, z: speed }, true)
+            for (let i = 0; i < 240; i++) {
+              tw.step()
+              const p = tw.ball.translation()
+              const inInsert = Math.abs(p.x) > 0.27 && Math.abs(p.z - 2) < 0.2 && p.y < 0.25
+              expect(inInsert, `${speed} м/с, вверх ${vy}, из x = ${x}: ${JSON.stringify(p)}`).toBe(
+                false,
+              )
+            }
+          }
+    },
+    60_000,
+  )
+})

@@ -30,10 +30,16 @@ function Model({
   path,
   materials,
   fadePart,
+  rawGeometry,
 }: {
   path: string
   materials?: Set<Material>
   fadePart?: SeeThroughBox
+  /**
+   * Сплайн-детали Kenney: у узла модели в GLB сдвиг на 1 м вниз, а коллайдеры собраны из геометрии
+   * без него (scripts/gen-track-meshes.py). Сдвиг узлов обнуляется — модель совпадает с физикой.
+   */
+  rawGeometry?: boolean
 }) {
   const { scene } = useGLTF(url(path))
   const theme = useLevelTheme()
@@ -42,6 +48,7 @@ function Model({
     c.traverse((o) => {
       o.castShadow = true
       o.receiveShadow = true
+      if (rawGeometry && o !== c) o.position.set(0, 0, 0)
     })
     applyTheme(c, theme)
     // Прозрачной становится только часть модели (блок тоннеля), если она задана.
@@ -50,7 +57,7 @@ function Model({
       else ownMaterials(c, materials)
     }
     return c
-  }, [scene, theme, materials, fadePart])
+  }, [scene, theme, materials, fadePart, rawGeometry])
   return <primitive object={clone} />
 }
 
@@ -157,7 +164,12 @@ function Tile({ tile, ball }: { tile: PlacedTile; ball: BallHandle }) {
   const materials = useSeeThrough(tile, def.seeThrough, ball)
   return (
     <group position={[...tile.position]} rotation-y={tile.yaw}>
-      <Model path={def.model} materials={materials} fadePart={def.fadePart} />
+      <Model
+        path={def.model}
+        materials={materials}
+        fadePart={def.fadePart}
+        rawGeometry={Boolean(def.track)}
+      />
       {tile.colliders.map((c, i) => (
         <Collider key={i} def={c} />
       ))}

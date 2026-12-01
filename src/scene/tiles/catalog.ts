@@ -201,6 +201,34 @@ const asLaneWall = (c: ColliderDef): ColliderDef =>
     ? { ...c, size: [c.size[0], h, c.size[2]], position: [c.position[0], y, c.position[2]] }
     : c
 
+/**
+ * Сплошной выступ сужения у бортика стороны side (1 — +x, −1 — −x) по контуру pts (вершины для
+ * стороны +x): гладкая лицевая стенка вдоль контура и заливка боксами от контура до бортика. Высота —
+ * как у бортиков. Тонкие стенки по контуру были полыми: мяч, подпрыгнув или пробив стенку, застревал
+ * внутри выступа (плейтест).
+ */
+function insert(pts: readonly (readonly [number, number])[], side: 1 | -1): ColliderDef[] {
+  const contour = side === 1 ? pts : mirrorX(pts)
+  const face = polyWalls(contour, [side * 0.5, 0]).map(asLaneWall)
+  const fill: ColliderDef[] = []
+  for (let i = 1; i < pts.length; i++) {
+    const [xa, za] = pts[i - 1]!
+    const [xb, zb] = pts[i]!
+    const z0 = Math.min(za, zb)
+    const z1 = Math.max(za, zb)
+    const x0 = Math.max(xa, xb)
+    const x1 = 0.45
+    if (z1 - z0 < 1e-3 || x1 - x0 < 1e-3) continue
+    fill.push({
+      shape: 'box',
+      size: [x1 - x0, h, z1 - z0],
+      position: [side * ((x0 + x1) / 2), y, (z0 + z1) / 2],
+      material: 'wall',
+    })
+  }
+  return [...face, ...fill]
+}
+
 /** Вершины ломаной, отражённые по x: вставки сужений симметричны. */
 const mirrorX = (pts: readonly (readonly [number, number])[]) =>
   pts.map(([x, z]) => [-x, z] as const)
@@ -395,14 +423,13 @@ const TRIANGLE: readonly (readonly [number, number])[] = [
   [-0.03, -0.276],
 ]
 const TRIANGLE_INSIDE = [-0.2, -0.2] as const
-/** Ромб obstacle-diamond: вершины на осях в 0,248 м от центра. */
-const DIAMOND: readonly (readonly [number, number])[] = [
-  [0.248, 0],
-  [0, 0.248],
-  [-0.248, 0],
-  [0, -0.248],
-  [0.248, 0],
-]
+/** Квадрат внутри треугольника у угла (−x, −z), sign −1 — у противоположного угла. */
+const triangleFill = (sign: 1 | -1): ColliderDef => ({
+  shape: 'box',
+  size: [0.12, 0.147 - (FLOOR_TOP - 0.05), 0.12],
+  position: [sign * -0.216, (0.147 + FLOOR_TOP - 0.05) / 2, sign * -0.216],
+  material: 'wall',
+})
 
 /** Подъём приподнятых тайлов: верх горки `ramp`. Опор под ними нет — трасса висит «островом». */
 export const RAISED = 0.5
@@ -555,6 +582,9 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
     model: model('obstacle-triangle'),
     colliders: [
       ...polyWalls(TRIANGLE, TRIANGLE_INSIDE),
+      // Заливка внутри треугольников: полые стенки пропускали мяч внутрь.
+      triangleFill(1),
+      triangleFill(-1),
       ...polyWalls(
         TRIANGLE.map(([x, z]) => [-x, -z] as const),
         [-TRIANGLE_INSIDE[0], -TRIANGLE_INSIDE[1]],
@@ -564,7 +594,16 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   /** Ромб посередине клетки без бортиков. */
   'obstacle-diamond': {
     model: model('obstacle-diamond'),
-    colliders: polyWalls(DIAMOND, [0, 0]),
+    // Сплошной ромб: квадрат со стороной 0,351 м, повёрнутый на 45°.
+    colliders: [
+      {
+        shape: 'box',
+        size: [0.248 * Math.SQRT2, OBSTACLE_TOP - (FLOOR_TOP - 0.05), 0.248 * Math.SQRT2],
+        position: [0, (OBSTACLE_TOP + FLOOR_TOP - 0.05) / 2, 0],
+        rotation: [0, Math.PI / 4, 0],
+        material: 'wall',
+      },
+    ],
   },
   /** Дорожка, разделённая стенкой посередине на две полосы. */
   split: {
@@ -587,22 +626,12 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   /** Плавное сужение до 0,47 м посередине. */
   'narrow-round': {
     model: model('narrow-round'),
-    colliders: [
-      wallX(-1),
-      wallX(1),
-      ...polyWalls(NARROW_ROUND, [0.5, 0]),
-      ...polyWalls(mirrorX(NARROW_ROUND), [-0.5, 0]),
-    ],
+    colliders: [wallX(-1), wallX(1), ...insert(NARROW_ROUND, 1), ...insert(NARROW_ROUND, -1)],
   },
   /** Сужение выступами до 0,4 м на длине 0,5 м. */
   'narrow-block': {
     model: model('narrow-block'),
-    colliders: [
-      wallX(-1),
-      wallX(1),
-      ...polyWalls(NARROW_BLOCK, [0.5, 0]),
-      ...polyWalls(mirrorX(NARROW_BLOCK), [-0.5, 0]),
-    ],
+    colliders: [wallX(-1), wallX(1), ...insert(NARROW_BLOCK, 1), ...insert(NARROW_BLOCK, -1)],
   },
   // Египетские тайлы Kenney (уровни 5–6).
   /**
@@ -657,12 +686,7 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   /** Сужение прямоугольными выступами до 0,4 м на длине 0,5 м. */
   'narrow-square': {
     model: model('narrow-square'),
-    colliders: [
-      wallX(-1),
-      wallX(1),
-      ...polyWalls(NARROW_SQUARE, [0.5, 0]),
-      ...polyWalls(mirrorX(NARROW_SQUARE), [-0.5, 0]),
-    ],
+    colliders: [wallX(-1), wallX(1), ...insert(NARROW_SQUARE, 1), ...insert(NARROW_SQUARE, -1)],
   },
   /** Начало развилки: разделитель со стороны +z (продолжается тайлом `split`). */
   'split-start': {
