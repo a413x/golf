@@ -15,15 +15,7 @@ import {
   useBeforePhysicsStep,
 } from '@react-three/rapier'
 import { useEffect, useMemo, useRef } from 'react'
-import {
-  BufferGeometry,
-  CanvasTexture,
-  DoubleSide,
-  Float32BufferAttribute,
-  RepeatWrapping,
-  SRGBColorSpace,
-  type Texture,
-} from 'three'
+import { BufferGeometry, DoubleSide, Float32BufferAttribute, MeshStandardMaterial } from 'three'
 import type { Vec3 } from '../../core/math'
 import { getPhysicsConfig } from '../../core/physics-config'
 import { TILE_SIZE } from '../../core/course'
@@ -41,13 +33,17 @@ import { TILE_CATALOG } from '../tiles/catalog'
 import { gameStore } from '../../stores/game'
 import type { ElementModule, ElementProps } from './types'
 
-/** Палитра воды: поверхность, блики ряби и толща. */
-const SURFACE_COLOR = '#2f9fc4'
-const RIPPLE_COLOR = 'rgba(220, 250, 255, 0.55)'
-const DEEP_COLOR = '#0f4a63'
-/** Размер одного повтора текстуры ряби, м, и скорость её дрейфа, м/с. */
-const RIPPLE_TILE_M = 1.25
-const RIPPLE_DRIFT = 0.04
+/**
+ * Вода — «бассейн с каустикой» (плейтест: выбор стиля): светлая лазурь, по которой бегут
+ * световые сетки, как на дне бассейна. Цвет толщи — стенки бассейна.
+ */
+const POOL_COLOR = '#78d7e4'
+const POOL_WALL_COLOR = '#3fb3c9'
+/** Масштаб узора каустики: условных единиц узора на метр. Ячейка сетки ~ 15–25 см. */
+const CAUSTIC_SCALE = 18
+/** Насколько сетка каустики осветляет воду и светится сама (доля белого). */
+const CAUSTIC_MIX = 0.7
+const CAUSTIC_GLOW = 0.3
 /** Волны: амплитуда, м; длина, м; скорость, рад/с. */
 const WAVE_AMP = 0.006
 const WAVE_LEN = 0.6
@@ -60,49 +56,58 @@ const SINK_SPEED = 0.12
 const SINK_BLEND = 0.2
 
 /**
- * Текстура ряби рисуется на canvas при загрузке: светлые волнистые линии на цвете воды.
- * Линии бесшовные по обеим осям, поэтому текстура повторяется. Одна на все зоны воды.
+ * Материал поверхности: стандартный (свет и тени сцены как у остального), в шейдер встроена
+ * каустика — сумма четырёх косых синусоид по мировым x и z; светлые линии там, где сумма около
+ * нуля. Два слоя с разными масштабом и скоростью, чтобы узор не выглядел решёткой.
+ * Время — uniform uTime, его двигает useFrame.
  */
-let rippleTexture: Texture | null = null
-function getRippleTexture(): Texture {
-  if (rippleTexture) return rippleTexture
-  const size = 256
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = size
-  const g = canvas.getContext('2d')!
-  g.fillStyle = SURFACE_COLOR
-  g.fillRect(0, 0, size, size)
-  g.strokeStyle = RIPPLE_COLOR
-  g.lineCap = 'round'
-  // Детерминированный «случайный» узор: уровень должен выглядеть одинаково при каждом запуске.
-  let seed = 7
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  for (let i = 0; i < 18; i++) {
-    const y0 = rnd() * size
-    const amp = 3 + rnd() * 6
-    const periods = 1 + Math.floor(rnd() * 3)
-    const phase = rnd() * Math.PI * 2
-    const x0 = rnd() * size
-    const len = size * (0.15 + rnd() * 0.3)
-    g.lineWidth = 1.5 + rnd() * 2
-    // Отрезок синусоиды; копии со сдвигом на ±size делают узор бесшовным.
-    for (const dx of [-size, 0, size]) {
-      for (const dy of [-size, 0, size]) {
-        g.beginPath()
-        for (let x = x0; x <= x0 + len; x += 4) {
-          const y = y0 + Math.sin((x / size) * Math.PI * 2 * periods + phase) * amp
-          if (x === x0) g.moveTo(x + dx, y + dy)
-          else g.lineTo(x + dx, y + dy)
-        }
-        g.stroke()
-      }
-    }
+function createPoolMaterial() {
+  const uniforms = { uTime: { value: 0 } }
+  const material = new MeshStandardMaterial({
+    color: POOL_COLOR,
+    transparent: true,
+    opacity: 0.9,
+    roughness: 0.15,
+    metalness: 0,
+  })
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uniforms.uTime
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vPoolXZ;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvPoolXZ = (modelMatrix * vec4(transformed, 1.0)).xz;',
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec2 vPoolXZ;
+uniform float uTime;
+float causticLayer(vec2 p, float t) {
+  float a = sin(p.x * 0.35 + t * 1.3) + sin(p.y * 0.42 - t * 1.1)
+    + sin((p.x + p.y) * 0.25 + t * 0.8) + sin((p.x - p.y) * 0.3 - t * 1.5);
+  return pow(1.0 - min(1.0, abs(a) / 1.1), 3.0);
+}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+vec2 poolP = vPoolXZ * ${CAUSTIC_SCALE.toFixed(1)};
+float caustic = max(
+  causticLayer(poolP, uTime),
+  0.6 * causticLayer(poolP * 1.37 + vec2(11.0, 5.0), uTime * 0.8)
+);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), caustic * ${CAUSTIC_MIX.toFixed(2)});`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+totalEmissiveRadiance += vec3(0.85, 1.0, 1.0) * caustic * ${CAUSTIC_GLOW.toFixed(2)};`,
+      )
   }
-  const texture = new CanvasTexture(canvas)
-  texture.wrapS = texture.wrapT = RepeatWrapping
-  texture.colorSpace = SRGBColorSpace
-  rippleTexture = texture
-  return texture
+  material.customProgramCacheKey = () => 'pool-caustics'
+  return { material, uniforms }
 }
 
 /** Высота волны в точке (x, z) мира: две косые волны, рябь без явного направления. */
@@ -118,10 +123,9 @@ function buildWaterGeometry(cells: readonly Cell[]) {
   const n = SEGMENTS_PER_M * TILE_SIZE
   const step = TILE_SIZE / n
 
-  // Поверхность: общие вершины на границах клеток, координаты и UV — мировые, поэтому сетка,
-  // волны и текстура непрерывны через всю воду.
+  // Поверхность: общие вершины на границах клеток, координаты мировые, поэтому сетка, волны
+  // и каустика непрерывны через всю воду.
   const pos: number[] = []
-  const uv: number[] = []
   const index: number[] = []
   const ids = new Map<string, number>()
   const vertex = (x: number, z: number) => {
@@ -130,7 +134,6 @@ function buildWaterGeometry(cells: readonly Cell[]) {
     if (id === undefined) {
       id = pos.length / 3
       pos.push(x, 0, z)
-      uv.push(x / RIPPLE_TILE_M, -z / RIPPLE_TILE_M)
       ids.set(key, id)
     }
     return id
@@ -150,7 +153,6 @@ function buildWaterGeometry(cells: readonly Cell[]) {
   }
   const surface = new BufferGeometry()
   surface.setAttribute('position', new Float32BufferAttribute(pos, 3))
-  surface.setAttribute('uv', new Float32BufferAttribute(uv, 2))
   surface.setIndex(index)
   surface.computeVertexNormals()
 
@@ -202,25 +204,22 @@ function buildWaterGeometry(cells: readonly Cell[]) {
  * рисовалась своим бассейном, и на стыках зон были видны их внутренние стенки.
  */
 function WaterBody({ cells }: { cells: readonly Cell[] }) {
-  const map = useMemo(() => getRippleTexture().clone(), [])
+  const pool = useMemo(() => createPoolMaterial(), [])
   const { surface, volume } = useMemo(() => buildWaterGeometry(cells), [cells])
   const base = useMemo(() => Float32Array.from(surface.attributes.position!.array), [surface])
 
   useEffect(
     () => () => {
-      map.dispose()
+      pool.material.dispose()
       surface.dispose()
       volume.dispose()
     },
-    [map, surface, volume],
+    [pool, surface, volume],
   )
 
   useFrame(({ clock }) => {
     const time = clock.elapsedTime
-    map.offset.set(
-      (time * RIPPLE_DRIFT) / RIPPLE_TILE_M,
-      (Math.sin(time * 0.3) * 0.05) / RIPPLE_TILE_M,
-    )
+    pool.uniforms.uTime.value = time
     const pos = surface.attributes.position!
     for (let i = 0; i < pos.count; i++)
       pos.setY(i, waveHeight(base[i * 3]!, base[i * 3 + 2]!, time))
@@ -230,18 +229,10 @@ function WaterBody({ cells }: { cells: readonly Cell[] }) {
 
   return (
     <group position-y={WATER_SURFACE_Y}>
-      <mesh geometry={surface} receiveShadow>
-        <meshStandardMaterial
-          map={map}
-          transparent
-          opacity={0.85}
-          roughness={0.12}
-          metalness={0.1}
-        />
-      </mesh>
+      <mesh geometry={surface} material={pool.material} receiveShadow />
       <mesh geometry={volume} position-y={-0.002}>
         <meshStandardMaterial
-          color={DEEP_COLOR}
+          color={POOL_WALL_COLOR}
           transparent
           opacity={0.85}
           roughness={0.6}
