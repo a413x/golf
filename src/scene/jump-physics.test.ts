@@ -2,11 +2,19 @@
  * Трамплин и обрыв на настоящем Rapier в node. Мир трассы — как в игре (scene/test-world.ts:
  * подъём по горке и потолок полёта, как в Ball.tsx). Дорожка вдоль +z: старт, прямая,
  * трамплин `jump` (кромка клина на z = 2,25), обрыв `gap` (проём z 2,75…3,25, x −0,2…0,2),
- * прямые и тупик.
+ * прямые и тупик. В конце — уровень «Трамплин», где обрывы — пустые клетки между островами.
  */
 import RAPIER from '@dimforge/rapier3d-compat'
 import { beforeAll, describe, expect, it } from 'vitest'
+import {
+  BOOSTER_KICK,
+  boosterDirection,
+  boosterZone,
+  boostVelocity,
+  inBoosterZone,
+} from '../core/booster'
 import { buildCourse, degToRad, flightCeilingAt, floorHeightAt } from '../core/course'
+import type { Booster } from '../core/elements/booster'
 import { LevelSchema } from '../core/level-schema'
 import { levelFiles } from '../core/levels'
 import { DEFAULT_PHYSICS_CONFIG as C } from '../core/physics-config'
@@ -113,38 +121,69 @@ describe('трамплин и обрыв', () => {
   )
 })
 
+/**
+ * Уровень «Трамплин»: старт справа внизу, трамплин влево через обрыв, скошенный поворот вверх,
+ * прямая (с вращающимся блоком — в этом мире препятствий нет), поворот вправо, бустер, трамплин через
+ * второй обрыв, скошенный поворот к лунке. Обрывы — пустые клетки между островами.
+ */
 describe('уровень «Трамплин» (08-jump)', () => {
-  const jump = buildCourse(
-    LevelSchema.parse(levelFiles.find(([path]) => path.includes('08-jump'))![1]),
-    TILE_CATALOG,
-    R,
-  )
+  const level = LevelSchema.parse(levelFiles.find(([path]) => path.includes('08-jump'))![1])
+  const jump = buildCourse(level, TILE_CATALOG, R)
+  const booster = level.elements.find((e): e is Booster => e.kind === 'booster')!
+  const zone = boosterZone(booster, jump.tiles)
+  const dir = boosterDirection(booster.dir)
 
-  it('удар 8 м/с со старта перелетает обрыв, проходит поворот и останавливается на трассе', () => {
-    const tw = makeCourseWorld(jump)
+  /** Мир уровня с бустером, как booster.element.tsx. */
+  function world() {
+    let inside = false
+    return makeCourseWorld(jump, ({ ball }) => {
+      const p = ball.translation()
+      const was = inside
+      inside = inBoosterZone(zone, [p.x, p.y, p.z], R)
+      if (!inside) return
+      const kick = was ? 0 : BOOSTER_KICK
+      const r = boostVelocity(ball.linvel(), ball.angvel(), dir, booster.targetSpeed, R, kick)
+      if (!r.boosted) return
+      ball.setLinvel(r.linvel, true)
+      ball.setAngvel(r.angvel, true)
+    })
+  }
+
+  /** Удар со старта влево (−x); мяч катится, пока не остановится или не упадёт. */
+  function shootFromStart(speed: number) {
+    const tw = world()
     for (let i = 0; i < 10; i++) tw.step()
-    tw.ball.setLinvel({ x: 0, y: 0, z: 8 }, true)
-    for (let i = 0; i < 600; i++) tw.step()
+    tw.ball.setLinvel({ x: -speed, y: 0, z: 0 }, true)
+    for (let i = 0; i < 900; i++) {
+      tw.step()
+      if (tw.ball.translation().y < -0.5) break
+    }
     const p = tw.ball.translation()
-    // За поворотом, на мостике к лунке (или в ней).
-    expect(p.x).toBeLessThan(-0.5)
-    expect(p.y).toBeGreaterThan(-0.1)
+    return { x: p.x, y: p.y, z: p.z }
+  }
+
+  it('слабый удар 6 м/с не перелетает первый обрыв', () => {
+    expect(shootFromStart(6).y).toBeLessThan(-0.4)
   })
 
-  it.each([10, 12, 15])(
-    'удар %d м/с перелетает обрыв (перебор силы может унести мяч в воду за поворотом)',
+  it.each([7, 8, 10, 12])('удар %d м/с перелетает первый обрыв и остаётся на трассе', (speed) => {
+    const end = shootFromStart(speed)
+    expect(end.y, `мяч в ${JSON.stringify(end)}`).toBeGreaterThan(0)
+  })
+
+  it.each([1, 2, 3, 4, 5])(
+    'мяч, въехавший в бустер на %d м/с, перелетает второй обрыв и не скатывается в него обратно',
     (speed) => {
-      const tw = makeCourseWorld(jump)
-      for (let i = 0; i < 10; i++) tw.step()
-      tw.ball.setLinvel({ x: 0, y: 0, z: speed }, true)
-      let crossed = false
-      for (let i = 0; i < 600; i++) {
-        tw.step()
-        const p = tw.ball.translation()
-        if (p.z > GAP_END + 0.1 && p.y > 0) crossed = true
-        if (p.y < -0.5) break
-      }
-      expect(crossed).toBe(true)
+      const tw = world()
+      const x = 0.6
+      tw.ball.setTranslation({ x, y: floorHeightAt(jump, x, 2)! + R, z: 2 }, true)
+      for (let i = 0; i < 5; i++) tw.step()
+      tw.ball.setLinvel({ x: speed, y: 0, z: 0 }, true)
+      for (let i = 0; i < 900; i++) tw.step()
+      const p = tw.ball.translation()
+      // На последнем острове: прямая (4, 2), поворот (5, 2), лунка (5, 3).
+      expect(p.x, `мяч в ${JSON.stringify(p)}`).toBeGreaterThan(3.5)
+      expect(p.y).toBeGreaterThan(-0.1)
     },
   )
 })

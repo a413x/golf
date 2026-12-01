@@ -4,20 +4,29 @@
   "name": "Трамплин",
   "par": 3,
   "strokeLimit": 8,
-  "start": { "cell": [0, 0] },
+  "start": { "cell": [5, 0] },
+  "camera": { "yaw": 90, "distance": 4 },
   "tiles": [
-    { "type": "end", "cell": [0, 0], "rot": 180 },
+    { "type": "end", "cell": [5, 0], "rot": 90 },
+    { "type": "jump", "cell": [4, 0], "rot": 270 },
+    { "type": "straight", "cell": [2, 0], "rot": 90 },
+    { "type": "straight", "cell": [1, 0], "rot": 90 },
+    { "type": "skew-corner", "cell": [0, 0], "rot": 180 },
     { "type": "straight", "cell": [0, 1], "rot": 0 },
-    { "type": "jump", "cell": [0, 2], "rot": 0 },
-    { "type": "gap", "cell": [0, 3], "rot": 0 },
-    { "type": "straight", "cell": [0, 4], "rot": 0 },
-    { "type": "skew-corner", "cell": [0, 5], "rot": 0 },
-    { "type": "open", "cell": [-1, 5], "rot": 90 },
-    { "type": "hole-round", "cell": [-2, 5], "rot": 270 }
+    { "type": "skew-corner", "cell": [0, 2], "rot": 270 },
+    { "type": "straight", "cell": [1, 2], "rot": 90 },
+    { "type": "jump", "cell": [2, 2], "rot": 90 },
+    { "type": "straight", "cell": [4, 2], "rot": 90 },
+    { "type": "skew-corner", "cell": [5, 2], "rot": 90 },
+    { "type": "hole-round", "cell": [5, 3], "rot": 0 }
   ],
   "elements": [
-    { "kind": "water", "from": [-3, 4], "to": [-1, 4] },
-    { "kind": "water", "from": [-3, 6], "to": [0, 6] },
-    { "kind": "water", "from": [-3, 5], "to": [-3, 5] }
+    {
+      "kind": "obstacle",
+      "model": "block",
+      "cell": [0, 1],
+      "motion": { "type": "rotate", "axis": "y", "period": 3 }
+    },
+    { "kind": "booster", "cell": [1, 2], "dir": 90, "targetSpeed": 6.5 }
   ]
 }
