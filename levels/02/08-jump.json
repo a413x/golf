@@ -12,13 +12,13 @@
     { "type": "straight", "cell": [2, 0], "rot": 90 },
     { "type": "straight", "cell": [1, 0], "rot": 90 },
     { "type": "skew-corner", "cell": [0, 0], "rot": 180 },
-    { "type": "straight", "cell": [0, 1], "rot": 0 },
+    { "type": "open", "cell": [0, 1], "rot": 0 },
     { "type": "skew-corner", "cell": [0, 2], "rot": 270 },
     { "type": "straight", "cell": [1, 2], "rot": 90 },
     { "type": "jump", "cell": [2, 2], "rot": 90 },
-    { "type": "straight", "cell": [4, 2], "rot": 90 },
-    { "type": "skew-corner", "cell": [5, 2], "rot": 90 },
-    { "type": "hole-round", "cell": [5, 3], "rot": 0 }
+    { "type": "straight", "cell": [5, 2], "rot": 90 },
+    { "type": "skew-corner", "cell": [6, 2], "rot": 90 },
+    { "type": "hole-round", "cell": [6, 3], "rot": 0 }
   ],
   "elements": [
     {
@@ -27,6 +27,6 @@
       "cell": [0, 1],
       "motion": { "type": "rotate", "axis": "y", "period": 3 }
     },
-    { "kind": "booster", "cell": [1, 2], "dir": 90, "targetSpeed": 6.5 }
+    { "kind": "booster", "cell": [1, 2], "dir": 90, "targetSpeed": 9 }
   ]
 }
