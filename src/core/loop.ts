@@ -107,6 +107,44 @@ export function enterLoop(
 }
 
 /**
+ * Куда по x (координаты петли) и через сколько секунд упадёт мяч, сорвавшийся в точке theta
+ * со скоростью (vy, vz): полёт по параболе в плоскости петли до её окружности (пол петли, там
+ * дорожка на x = shiftX·θ/2π) или до пола внизу — там полоса, с которой мяч въехал.
+ */
+function landingX(
+  theta: number,
+  vy: number,
+  vz: number,
+  gravity: number,
+  ballRadius: number,
+  dir: 1 | -1,
+): { x: number; time: number } {
+  const r = LOOP.floorRadius - ballRadius
+  const bottom = FLOOR_TOP + ballRadius
+  let y = LOOP.centerY - r * Math.cos(theta)
+  let z = r * Math.sin(theta)
+  let inside = false
+  const h = 1 / 240
+  let t = 0
+  while (t < 3) {
+    t += h
+    vy -= gravity * h
+    y += vy * h
+    z += vz * h
+    if (y <= bottom) break
+    const d = Math.hypot(z, LOOP.centerY - y)
+    if (d < r - 0.02) inside = true
+    else if (inside && d >= r) {
+      // Угол точки окружности: z > 0 — первая половина (0…π), z < 0 — вторая (π…2π).
+      let a = Math.atan2(z, LOOP.centerY - y)
+      if (a < 0) a += Math.PI * 2
+      return { x: (LOOP.shiftX * a) / (Math.PI * 2), time: t }
+    }
+  }
+  return { x: dir === 1 ? 0 : LOOP.shiftX, time: t }
+}
+
+/**
  * Шаг ведения по петле: новая скорость вдоль дуги (гравитация и сопротивление качению), новый угол.
  * Мяч отпускается, если пол его больше не держит или петля пройдена.
  */
@@ -125,16 +163,18 @@ export function rideLoop(
   if (speed <= 0 || speed * speed < -gravity * r * Math.cos(theta)) {
     const { position, tangent } = pose(ride.loop, theta, ballRadius)
     const s = Math.max(speed, 0) * dir
-    // Сорвавшийся мяч падает к низу петли, а по x он посередине между полосами (дорожка смещается
-    // по ходу петли) — там, где бортики между полосами: на них мяч подлетал и улетал за трассу.
-    // Поэтому вбок он летит так, чтобы упасть на полосу, с которой въехал.
-    const y0 = LOOP.centerY - r * Math.cos(theta)
-    const vy = tangent.y * s
-    const fall = y0 - FLOOR_TOP - ballRadius
-    const t = (vy + Math.sqrt(vy * vy + 2 * gravity * Math.max(fall, 0))) / gravity
-    const lane = dir === 1 ? 0 : LOOP.shiftX
+    // Сорвавшийся мяч летит внутри петли и падает на её пол — а дорожка по ходу петли смещается
+    // вбок, и мяч, летящий прямо, падал мимо пола: на бортики между полосами внизу или за край
+    // противоположной половины (сорвавшись за верхом) — и улетал за трассу. Поэтому вбок он летит
+    // так, чтобы упасть на дорожку там, где приземлится (landingX).
+    const [, , vzl] = rotateY([tangent.x * s, 0, tangent.z * s], -ride.loop.yaw)
+    const landing = landingX(theta, tangent.y * s, vzl, gravity, ballRadius, dir)
     const x0 = (LOOP.shiftX * theta) / (Math.PI * 2)
-    const [sx, , sz] = rotateY([t > 0 ? (lane - x0) / t : 0, 0, 0], ride.loop.yaw)
+    const [sx, , sz] = rotateY(
+      [landing.time > 0 ? (landing.x - x0) / landing.time : 0, 0, 0],
+      ride.loop.yaw,
+    )
+    const vy = tangent.y * s
     // Касательная в мире: её боковую (по x петли) часть заменяем.
     const [, , tz] = rotateY([tangent.x * s, 0, tangent.z * s], -ride.loop.yaw)
     const [fx, , fz] = rotateY([0, 0, tz], ride.loop.yaw)
