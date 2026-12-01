@@ -38,8 +38,8 @@ function memoryStorage(
 
 function sets(levels: Level[] = LEVELS): LevelSet[] {
   return [
-    { version: 1, id: 's1', levels },
-    { version: 1, id: 's2', levels: [level('x', 2)] },
+    { version: 1, id: 's1', theme: 'park', levels },
+    { version: 1, id: 's2', theme: 'park', levels: [level('x', 2)] },
   ]
 }
 

@@ -54,6 +54,13 @@ export const LevelSetSchema = z.object({
    * делает `npm run previews`). По умолчанию — последняя лунка набора.
    */
   preview: z.string().optional(),
+  /**
+   * Оформление уровня: `park` — трава и долина (по умолчанию), `city` — серые дорожки,
+   * жёлто-серые объекты, город вокруг трассы.
+   */
+  theme: z.enum(['park', 'city']).default('park'),
 })
+
+export type LevelTheme = z.infer<typeof LevelSetSchema>['theme']
 
 export type LevelSetMeta = z.infer<typeof LevelSetSchema>
