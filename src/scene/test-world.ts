@@ -10,6 +10,7 @@ import type { ColliderDef } from '../core/colliders'
 import { floorHeightAt, rotateY, type Course } from '../core/course'
 import type { Vec3 } from '../core/math'
 import { DEFAULT_PHYSICS_CONFIG as C } from '../core/physics-config'
+import { createWallHopGuard } from './wall-hop'
 import { createBallCcd } from './ball-ccd'
 import { createLoopRider } from './loop-rider'
 import { collisionGroupsFor, FLOOR_COLLISION_GROUPS } from './collision-groups'
@@ -107,6 +108,7 @@ export function makeCourseWorld(course: Course, beforeStep?: (w: TestWorld) => v
     ball,
   )
   const ccd = createBallCcd(RAPIER, R)
+  const hop = createWallHopGuard(RAPIER, R)
   const rider = createLoopRider(
     course.loops,
     R,
@@ -141,7 +143,9 @@ export function makeCourseWorld(course: Course, beforeStep?: (w: TestWorld) => v
           ball.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true)
         }
       }
+      hop.before(world, ball)
       world.step()
+      hop.after(ball)
     },
   }
   return tw

@@ -20,6 +20,7 @@ import { events } from '../events'
 import { gameStore } from '../stores/game'
 import type { BallHandle } from './ball-handle'
 import { createBallCcd } from './ball-ccd'
+import { createWallHopGuard } from './wall-hop'
 import { createLoopRider } from './loop-rider'
 import type { PlacedLoop } from '../core/loop'
 import { usePhysicsConfig } from './usePhysicsConfig'
@@ -54,6 +55,12 @@ export function Ball({ handle, start, killY, floorAt, loops, onStopped, onOut }:
   )
 
   const ccd = useMemo(() => createBallCcd(rapier, config.ball.radius), [rapier, config.ball.radius])
+  const hop = useMemo(
+    () => createWallHopGuard(rapier, config.ball.radius),
+    [rapier, config.ball.radius],
+  )
+  /** Мяч на этом шаге катится по трассе (не в петле): после шага гасим подлёт от бортика. */
+  const hopArmed = useRef(false)
   const rider = useMemo(
     () =>
       createLoopRider(
@@ -67,6 +74,7 @@ export function Ball({ handle, start, killY, floorAt, loops, onStopped, onOut }:
 
   useBeforePhysicsStep(() => {
     const body = handle.body.current
+    hopArmed.current = false
     if (!body) return
     const cfg = getPhysicsConfig().ball
     // Петля ведёт мяч только в полёте после удара; возврат мяча или новая лунка — сброс.
@@ -88,6 +96,8 @@ export function Ball({ handle, start, killY, floorAt, loops, onStopped, onOut }:
     ccd.update(world, body, world.timestep)
     const v = body.linvel()
     prevVel.current = { x: v.x, y: v.y, z: v.z }
+    hop.before(world, body)
+    hopArmed.current = true
 
     // Сопротивление качению — только когда мяч касается пола.
     const p = body.translation()
@@ -112,6 +122,7 @@ export function Ball({ handle, start, killY, floorAt, loops, onStopped, onOut }:
   useAfterPhysicsStep(() => {
     const body = handle.body.current
     if (!body) return
+    if (hopArmed.current) hop.after(body)
     const p = body.translation()
 
     // Мяч катится только в фазе rolling: остановку и аут проверяем лишь в ней.
