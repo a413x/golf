@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "id": "13-two-roads",
+  "name": "Две дороги",
+  "par": 4,
+  "strokeLimit": 9,
+  "start": { "cell": [0, 0] },
+  "tiles": [
+    { "type": "end", "cell": [0, 0], "rot": 180 },
+    { "type": "straight", "cell": [0, 1], "rot": 0 },
+    { "type": "split-t", "cell": [0, 2], "rot": 0 },
+    { "type": "straight", "cell": [-1, 2], "rot": 90 },
+    { "type": "skew-corner", "cell": [-2, 2], "rot": 180 },
+    { "type": "obstacle-diamond", "cell": [-2, 3], "rot": 0 },
+    { "type": "straight", "cell": [-2, 4], "rot": 0 },
+    { "type": "end", "cell": [-2, 5], "rot": 0 },
+    { "type": "straight", "cell": [1, 2], "rot": 90 },
+    { "type": "skew-corner", "cell": [2, 2], "rot": 90 },
+    { "type": "obstacle-triangle", "cell": [2, 3], "rot": 0 },
+    { "type": "straight", "cell": [2, 4], "rot": 0 },
+    { "type": "end", "cell": [2, 5], "rot": 0 },
+    { "type": "open", "cell": [-1, 7], "rot": 0 },
+    { "type": "open", "cell": [0, 7], "rot": 0 },
+    { "type": "open", "cell": [1, 7], "rot": 0 },
+    { "type": "open", "cell": [-1, 8], "rot": 0 },
+    { "type": "hole-open", "cell": [0, 8], "rot": 0 },
+    { "type": "open", "cell": [1, 8], "rot": 0 }
+  ],
+  "elements": [
+    {
+      "kind": "obstacle",
+      "model": "block",
+      "cell": [-2, 4],
+      "motion": { "type": "rotate", "axis": "y", "period": 2.5 }
+    },
+    {
+      "kind": "obstacle",
+      "model": "block",
+      "cell": [2, 4],
+      "motion": { "type": "rotate", "axis": "y", "period": 2, "phase": 0.5 }
+    },
+    { "kind": "water", "from": [-2, 6], "to": [2, 6] },
+    { "kind": "water", "from": [-2, 7], "to": [-2, 9] },
+    { "kind": "water", "from": [2, 7], "to": [2, 9] },
+    { "kind": "water", "from": [-1, 9], "to": [1, 9] },
+    {
+      "kind": "teleport",
+      "id": "a",
+      "in": { "cell": [-2, 5], "rot": 0 },
+      "out": { "cell": [-1, 7], "rot": 0 }
+    },
+    {
+      "kind": "teleport",
+      "id": "b",
+      "in": { "cell": [2, 5], "rot": 0 },
+      "out": { "cell": [1, 7], "rot": 0 }
+    }
+  ]
+}

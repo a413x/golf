@@ -125,6 +125,33 @@ function FloorMesh({ course }: { course: Course }) {
   )
 }
 
+/** Сплайн-детали: пол и бортики — сетки из геометрии моделей (course.trackFloor / trackWalls). */
+function TrackColliders({ course }: { course: Course }) {
+  const surface = useSurface()
+  const mesh = (flat: readonly number[]) => [
+    new Float32Array(flat),
+    Uint32Array.from({ length: flat.length / 3 }, (_, i) => i),
+    FIX_INTERNAL_EDGES,
+  ]
+  const floor = useMemo(() => mesh(course.trackFloor), [course])
+  const walls = useMemo(() => mesh(course.trackWalls), [course])
+  if (course.trackFloor.length === 0) return null
+  return (
+    <>
+      <TrimeshCollider
+        args={floor as never}
+        {...surface('green')}
+        collisionGroups={FLOOR_COLLISION_GROUPS}
+      />
+      <TrimeshCollider
+        args={walls as never}
+        {...surface('wall')}
+        collisionGroups={collisionGroupsFor('wall')}
+      />
+    </>
+  )
+}
+
 function Tile({ tile, ball }: { tile: PlacedTile; ball: BallHandle }) {
   const def = TILE_CATALOG[tile.type]!
   const materials = useSeeThrough(tile, def.seeThrough, ball)
@@ -147,6 +174,7 @@ export function Level({ course, ball }: { course: Course; ball: BallHandle }) {
     <>
       <RigidBody type="fixed" colliders={false}>
         <FloorMesh course={course} />
+        <TrackColliders course={course} />
         {course.floors.map((f, i) => (
           <Collider key={`f${i}`} def={f} />
         ))}

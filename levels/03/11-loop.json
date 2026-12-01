@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "11-loop",
+  "name": "Петля",
+  "par": 3,
+  "strokeLimit": 8,
+  "start": { "cell": [0, 0] },
+  "tiles": [
+    { "type": "end", "cell": [0, 0], "rot": 180 },
+    { "type": "straight", "cell": [0, 1], "rot": 0 },
+    { "type": "straight", "cell": [0, 2], "rot": 0 },
+    { "type": "straight", "cell": [0, 3], "rot": 0 },
+    { "type": "loop", "cell": [0, 4], "rot": 0 },
+    { "type": "straight", "cell": [-1, 4], "rot": 0 },
+    { "type": "straight", "cell": [-1, 5], "rot": 0 },
+    { "type": "skew-corner", "cell": [-1, 6], "rot": 0 },
+    { "type": "straight", "cell": [-2, 6], "rot": 90 },
+    { "type": "hole-round", "cell": [-3, 6], "rot": 270 }
+  ],
+  "elements": [
+    { "kind": "booster", "cell": [0, 2], "dir": 0, "targetSpeed": 12 },
+    { "kind": "booster", "cell": [0, 3], "dir": 0, "targetSpeed": 13 }
+  ]
+}

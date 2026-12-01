@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "id": "12-bumps",
+  "name": "Кочки",
+  "par": 3,
+  "strokeLimit": 8,
+  "start": { "cell": [7, 0] },
+  "tiles": [
+    { "type": "end", "cell": [7, 0], "rot": 90 },
+    { "type": "hill-round", "cell": [6, 0], "rot": 90 },
+    { "type": "crest", "cell": [5, 0], "rot": 90 },
+    { "type": "hill-square", "cell": [4, 0], "rot": 90 },
+    { "type": "crest", "cell": [3, 0], "rot": 90 },
+    { "type": "hill-round", "cell": [2, 0], "rot": 90 },
+    { "type": "bump-walls", "cell": [1, 0], "rot": 90 },
+    { "type": "skew-corner", "cell": [0, 0], "rot": 180 },
+    { "type": "straight", "cell": [0, 1], "rot": 0 },
+    { "type": "skew-corner", "cell": [0, 2], "rot": 270 },
+    { "type": "bump-walls", "cell": [1, 2], "rot": 90 },
+    { "type": "hill-round", "cell": [2, 2], "rot": 90 },
+    { "type": "crest", "cell": [3, 2], "rot": 90 },
+    { "type": "hill-square", "cell": [4, 2], "rot": 90 },
+    { "type": "crest", "cell": [5, 2], "rot": 90 },
+    { "type": "hill-round", "cell": [6, 2], "rot": 90 },
+    { "type": "hole-round", "cell": [7, 2], "rot": 90 }
+  ],
+  "elements": [{ "kind": "booster", "cell": [0, 1], "dir": 0, "targetSpeed": 6 }]
+}

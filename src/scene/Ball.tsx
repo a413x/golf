@@ -20,6 +20,8 @@ import { events } from '../events'
 import { gameStore } from '../stores/game'
 import type { BallHandle } from './ball-handle'
 import { createBallCcd } from './ball-ccd'
+import { createLoopRider } from './loop-rider'
+import type { PlacedLoop } from '../core/loop'
 import { usePhysicsConfig } from './usePhysicsConfig'
 
 interface BallProps {
@@ -29,6 +31,8 @@ interface BallProps {
   killY: number
   /** Высота пола трассы в точке (null — пола нет): по ней быстрый мяч заезжает на горку. */
   floorAt: (x: number, z: number) => number | null
+  /** Петли трассы: в них мяч ведётся по окружности (core/loop.ts). */
+  loops: readonly PlacedLoop[]
   /** Мяч остановился после удара. steps — сколько шагов физики он катился. */
   onStopped: (position: Vec3, steps: number) => void
   /** Мяч упал ниже killY. */
@@ -37,7 +41,7 @@ interface BallProps {
 
 const ZERO = { x: 0, y: 0, z: 0 }
 
-export function Ball({ handle, start, killY, floorAt, onStopped, onOut }: BallProps) {
+export function Ball({ handle, start, killY, floorAt, loops, onStopped, onOut }: BallProps) {
   const config = usePhysicsConfig()
   const { rapier, world } = useRapier()
   const detector = useMemo(() => new StopDetector(), [])
@@ -50,11 +54,29 @@ export function Ball({ handle, start, killY, floorAt, onStopped, onOut }: BallPr
   )
 
   const ccd = useMemo(() => createBallCcd(rapier, config.ball.radius), [rapier, config.ball.radius])
+  const rider = useMemo(
+    () =>
+      createLoopRider(
+        loops,
+        config.ball.radius,
+        () => getPhysicsConfig().world.gravity,
+        () => getPhysicsConfig().ball.rollingDecel,
+      ),
+    [loops, config.ball.radius],
+  )
 
   useBeforePhysicsStep(() => {
     const body = handle.body.current
     if (!body) return
     const cfg = getPhysicsConfig().ball
+    // Петля ведёт мяч только в полёте после удара; возврат мяча или новая лунка — сброс.
+    if (gameStore.getState().phase !== 'rolling') rider.reset()
+    else if (rider.step(body, world.timestep)) {
+      ccd.update(world, body, world.timestep)
+      const lv = body.linvel()
+      prevVel.current = { x: lv.x, y: lv.y, z: lv.z }
+      return
+    }
     const up = followRisingFloor(
       body.translation(),
       body.linvel(),

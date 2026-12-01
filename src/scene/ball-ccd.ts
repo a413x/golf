@@ -16,7 +16,7 @@
  * на полу жёсткая CCD срезает шаги о сетку, и мяч на выпуклом верху горки полз рывками.
  */
 import type RAPIER from '@dimforge/rapier3d-compat'
-import { CCD_LID_PROBE_GROUPS, CCD_PROBE_GROUPS } from './collision-groups'
+import { CCD_LID_PROBE_GROUPS, CCD_PROBE_GROUPS, isFloorCollider } from './collision-groups'
 
 type Rapier = typeof RAPIER
 
@@ -70,7 +70,8 @@ export function createBallCcd(rapier: Rapier, radius: number): BallCcd {
         // Пол трассы не считается (группа FLOOR, плюс сетка по типу — на случай мира без групп):
         // на горке проверочный шар упирался в подъём, жёсткая CCD включалась на весь подъём
         // и срезала шаги — мяч заезжал рывками и терял скорость.
-        (c) => !c.isSensor() && c.shape.type !== rapier.ShapeType.TriMesh,
+        // Сетки бортиков сплайн-деталей (обычная группа) проверка видит; сетки пола — нет.
+        (c) => !c.isSensor() && !(c.shape.type === rapier.ShapeType.TriMesh && isFloorCollider(c)),
       )
       const lid =
         hit === null && v.y > 0 && airborne(world, body, p)

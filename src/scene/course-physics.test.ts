@@ -23,6 +23,7 @@ import { levelFiles } from '../core/levels'
 import type { Vec3 } from '../core/math'
 import { DEFAULT_PHYSICS_CONFIG as C } from '../core/physics-config'
 import { createBallCcd } from './ball-ccd'
+import { addTrackMeshes } from './test-world'
 import { collisionGroupsFor, FLOOR_COLLISION_GROUPS } from './collision-groups'
 import { TILE_CATALOG } from './tiles/catalog'
 
@@ -75,6 +76,7 @@ function makeWorld(course: Course) {
     RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES,
   )
   world.createCollider(withSurface(mesh, false).setCollisionGroups(FLOOR_COLLISION_GROUPS), fixed)
+  addTrackMeshes(world, fixed, course)
   for (const f of course.floors) addBox(world, fixed, f, [0, 0, 0], 0)
   for (const h of course.holes) for (const c of h.colliders) addBox(world, fixed, c, [0, 0, 0], 0)
   for (const t of course.tiles)
@@ -131,10 +133,12 @@ function maxLift(course: Course, speed: number) {
     const u = ball.linvel()
     // Дальше — проём лунки или отскок от бортика: там вертикальное движение законно.
     const nearHole = Math.hypot(p.x - hole[0], p.z - hole[2]) < 0.25
-    // Горки и рельеф (валы, горб) проверяются отдельно: на них замер заканчивается.
+    // Горки, рельеф, обрывы и сплайн-детали проверяются отдельно: на них замер заканчивается.
     const cell = [Math.round(p.x), Math.round(p.z)]
     const onSlope = course.tiles.some(
-      (t) => (t.slope || t.dome) && t.cell[0] === cell[0] && t.cell[1] === cell[1],
+      (t) =>
+        (t.slope || t.dome || t.track || t.opening) &&
+        t.covers.some(([cx, cz]) => cx === cell[0] && cz === cell[1]),
     )
     if (u.z <= 0.05 || Math.abs(u.x) > 0.05 || nearHole || onSlope) break
     const l = p.y - (FLOOR_TOP + R)
@@ -205,7 +209,15 @@ describe('бортики держат удар максимальной силы
     .filter(
       (l) =>
         !l.tiles.some((t) =>
-          ['jump', 'hill-round', 'hill-square', 'bump', 'bump-down-walls'].includes(t.type),
+          [
+            'jump',
+            'hill-round',
+            'hill-square',
+            'bump',
+            'bump-walls',
+            'bump-down-walls',
+            'gap',
+          ].includes(t.type),
         ),
     )
     .filter((l) => l.tiles.every((t) => TILE_CATALOG[t.type]!.colliders.some(isWall)))

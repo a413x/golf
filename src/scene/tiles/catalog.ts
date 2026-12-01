@@ -7,6 +7,7 @@
  * Коллайдеры бортиков выше визуальных, чтобы сильный удар не перебросил мяч.
  */
 import type { ColliderDef } from '../../core/colliders'
+import { TRACK_MESHES } from './track-meshes'
 import { FLOOR_TOP, slopeRise, type CourseTileDef, type SlopePoint } from '../../core/course'
 
 const WALL_TOP = 0.3
@@ -541,6 +542,12 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
     colliders: [wallX(-1), wallX(1)],
     slope: CREST_PROFILE,
   },
+  /** Круглый горб посередине дорожки с бортиками (кочка). */
+  'bump-walls': {
+    model: model('bump-walls'),
+    colliders: [wallX(-1), wallX(1)],
+    dome: BUMP_PROFILE,
+  },
   /** Круглый горб посередине открытой клетки (без бортиков). */
   bump: { model: model('bump'), colliders: [], dome: BUMP_PROFILE },
   /** Два треугольных блока по диагонали, клетка без бортиков. */
@@ -707,6 +714,20 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
 }
 
 export const TILE_CATALOG: Readonly<Record<string, CourseTileDef>> = BASE_CATALOG
+
+/**
+ * «Сплайн»-детали Kenney (петля, изгиб, бугры, наклонные, холм): коллайдеры — треугольники модели
+ * (`track-meshes.ts`, делает scripts/gen-track-meshes.py). Пола-клетки нет: пол — сама модель.
+ */
+for (const [type, mesh] of Object.entries(TRACK_MESHES)) {
+  ;(TILE_CATALOG as Record<string, CourseTileDef>)[type] = {
+    model: model(mesh.model),
+    colliders: [],
+    floor: 'none',
+    track: mesh,
+    loop: type === 'loop',
+  }
+}
 
 /** Все модели каталога: для предзагрузки. */
 export const ALL_MODELS: readonly string[] = [

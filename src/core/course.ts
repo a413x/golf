@@ -5,6 +5,7 @@
  * Координаты: клетка [x, z] → центр тайла (x·TILE_SIZE, 0, z·TILE_SIZE). Поворот тайла —
  * вокруг вертикали, как rotation.y в three (против часовой стрелки при взгляде сверху).
  */
+import type { PlacedLoop } from './loop'
 import type { ColliderDef, TileDef } from './colliders'
 import type { Level } from './level-schema'
 import type { Cell, Rotation, Vec3 } from './math'
@@ -88,6 +89,21 @@ export interface CourseTileDef extends TileDef {
    * (локальные координаты тайла). Пол и бортики остаются непрозрачными. Без него — вся модель.
    */
   fadePart?: { min: Vec3; max: Vec3 }
+  /**
+   * «Сплайн»-деталь Kenney (петля, изгибы, бугры): пол не по сетке клеток, коллайдеры — треугольники
+   * самой модели (scripts/gen-track-meshes.py). Начало модели — середина торца на входе (край клетки
+   * `cell` со стороны −z до поворота), дорожка идёт вдоль +z. footprint — клетки на уровне пола
+   * относительно `cell`.
+   */
+  /** Петля: мяч ведётся по её окружности (core/loop.ts). Только у тайла `loop`. */
+  loop?: boolean
+  track?: {
+    /** Треугольники пола, по 9 чисел, координаты модели. */
+    floor: readonly number[]
+    /** Треугольники бортиков. */
+    walls: readonly number[]
+    footprint: readonly (readonly [number, number])[]
+  }
 }
 
 /** Клетки, которые занимает тайл: одна или блок 2×2 от `cell` в сторону +x и +z. */
@@ -122,6 +138,8 @@ export interface PlacedTile {
   dome?: readonly SlopePoint[]
   /** Все клетки тайла (у тайлов 2×2 — четыре); у обычных — только `cell`. */
   covers: Cell[]
+  /** Сплайн-деталь: высоты пола в клетке нет (пол может быть в несколько ярусов, как у петли). */
+  track?: boolean
 }
 
 export interface PlacedHole {
@@ -148,6 +166,15 @@ export interface Course {
    * с проёмом. В Rapier — trimesh с флагом FIX_INTERNAL_EDGES.
    */
   floorMesh: TriMesh
+  /**
+   * Сплайн-детали: треугольники пола и бортиков всех таких тайлов в мировых координатах (по 9 чисел).
+   * В Rapier — две отдельные сетки: пол (поверхность газона, группа FLOOR) и бортики (поверхность
+   * бортиков, обычная группа, видны проверке CCD).
+   */
+  trackFloor: number[]
+  trackWalls: number[]
+  /** Петли трассы: начало модели и поворот (core/loop.ts). */
+  loops: PlacedLoop[]
   holes: PlacedHole[]
   /** Центр мяча на старте при радиусе ballRadius. */
   start: Vec3
@@ -448,6 +475,9 @@ export function buildCourse(
   /** Ровные клетки по высоте подъёма: боксы-страховка объединяются только на одной высоте. */
   const floorCells = new Map<number, Cell[]>()
   const holes: PlacedHole[] = []
+  const trackFloor: number[] = []
+  const trackWalls: number[] = []
+  const loops: PlacedLoop[] = []
   /** Боксы-страховка вокруг проёмов тайлов `gap`. */
   const openingFloors: Box[] = []
   const occupied = new Set<string>()
@@ -456,7 +486,13 @@ export function buildCourse(
   for (const tile of level.tiles) {
     const def = catalog[tile.type]
     if (!def) throw new CourseError(`${level.id}: неизвестный тайл «${tile.type}»`)
-    const covers = tileCells(tile.cell, def.size ?? 1)
+    const yawEarly = degToRad(tile.rot as Rotation)
+    const covers = def.track
+      ? def.track.footprint.map(([fx, fz]): Cell => {
+          const [dx, , dz] = rotateY([fx, 0, fz], yawEarly)
+          return [tile.cell[0] + Math.round(dx), tile.cell[1] + Math.round(dz)]
+        })
+      : tileCells(tile.cell, def.size ?? 1)
     for (const [x, z] of covers) {
       const k = key(x, z)
       if (occupied.has(k)) throw new CourseError(`${level.id}: два тайла в клетке [${k}]`)
@@ -467,8 +503,10 @@ export function buildCourse(
     const [ax, , az] = cellCenter(tile.cell)
     // Тайл 2×2 стоит в центре своего блока.
     const shift = def.size === 2 ? TILE_SIZE / 2 : 0
-    const cx = ax + shift
-    const cz = az + shift
+    // Сплайн-деталь: начало модели на краю клетки со стороны входа.
+    const [ox, , oz] = def.track ? rotateY([0, 0, -TILE_SIZE / 2], yawEarly) : [0, 0, 0]
+    const cx = ax + shift + ox
+    const cz = az + shift + oz
     const position: Vec3 = [cx, lift, cz]
     const yaw = degToRad(tile.rot as Rotation)
     const placed: PlacedTile = {
@@ -481,7 +519,18 @@ export function buildCourse(
     }
     tiles.push(placed)
 
-    if (def.slope) {
+    if (def.track) {
+      placed.track = true
+      const toWorld = (src: readonly number[], out: number[]) => {
+        for (let i = 0; i < src.length; i += 3) {
+          const [x, y, z] = rotateY([src[i]!, src[i + 1]!, src[i + 2]!], yaw)
+          out.push(x + position[0], y + position[1], z + position[2])
+        }
+      }
+      toWorld(def.track.floor, trackFloor)
+      toWorld(def.track.walls, trackWalls)
+      if (def.loop) loops.push({ origin: position, yaw })
+    } else if (def.slope) {
       if (def.hole || def.floor === 'none') {
         throw new CourseError(`${level.id}: горка «${tile.type}» не может быть лункой или без пола`)
       }
@@ -537,6 +586,7 @@ export function buildCourse(
   if (!startTile) throw new CourseError(`${level.id}: старт вне трассы`)
   if (startTile.slope) throw new CourseError(`${level.id}: старт на горке`)
   if (startTile.opening) throw new CourseError(`${level.id}: старт над обрывом`)
+  if (startTile.track) throw new CourseError(`${level.id}: старт на сплайн-дорожке`)
 
   const [sx, sLift, sz] = startTile.position
   const start: Vec3 = [sx, sLift + FLOOR_TOP + level.start.height + ballRadius, sz]
@@ -570,6 +620,9 @@ export function buildCourse(
       ...openingFloors,
     ],
     floorMesh: { vertices: mesh.vertices, indices: mesh.indices },
+    trackFloor,
+    trackWalls,
+    loops,
     holes,
     start,
     cameraYaw,
@@ -588,6 +641,7 @@ export function floorHeightAt(course: Pick<Course, 'tiles'>, x: number, z: numbe
   const tile = course.tiles.find((t) => t.covers.some((c) => sameCell(c, cell)))
   if (!tile) return null
   const base = tile.position[1] + FLOOR_TOP
+  if (tile.track) return null
   if (tile.opening) {
     const { halfX, halfZ } = tile.opening
     const inside = Math.abs(x - tile.position[0]) < halfX && Math.abs(z - tile.position[2]) < halfZ

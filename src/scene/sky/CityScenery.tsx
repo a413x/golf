@@ -35,8 +35,8 @@ const CITY_RADIUS = 95
  */
 const PLAZA_MARGIN = 6
 const PLAZA_HOUSE_H = 2.4
-/** Разметка улиц: пунктир по оси, м. */
-const DASH = { length: 1.2, gap: 1.3, width: 0.16 }
+/** Разметка улиц: пунктир по оси, четыре штриха на отрезок вдоль квартала (9 м), м. */
+const DASH = { length: 1.2, step: 2.4, count: 4, width: 0.16 }
 /** Ближняя зона (от края трассы, м): дома заметно ниже уровня трассы. */
 const NEAR_ZONE = 14
 /** Дальше этого расстояния — упрощённые дома (low-detail). */
@@ -116,7 +116,8 @@ function layoutCity(radius: number) {
         : edge < NEAR_ZONE
           ? -GROUND_Y - 3
           : Math.min(44, 7 + (edge - NEAR_ZONE) * 0.95)
-      const four = rand() < 0.7
+      // Под трассой — всегда четыре маленьких дома в квартале, одиночных нет.
+      const four = underCourse || rand() < 0.7
       const size = four ? BLOCK / 2 - 0.6 : BLOCK - 1.2
       for (let k = 0; k < (four ? 4 : 1); k++) {
         const ox = four ? (k % 2 ? 1 : -1) * (BLOCK / 4) : 0
@@ -125,20 +126,20 @@ function layoutCity(radius: number) {
       }
     }
 
-  // Пунктир по оси улиц (между кварталами), в обе стороны; на перекрёстках разметки нет.
+  // Пунктир по оси улиц: на каждом отрезке вдоль квартала одинаковые штрихи с одинаковым шагом,
+  // перекрёстки (между отрезками) без разметки.
   const step = BLOCK + STREET
   for (let i = -n - 1; i <= n; i++) {
     const axis = i * step + step / 2
-    for (let t = -CITY_RADIUS; t < CITY_RADIUS; t += DASH.length + DASH.gap) {
-      const mid = t + DASH.length / 2
-      if (Math.hypot(axis, mid) > CITY_RADIUS) continue
-      const local = (((mid % step) + step) % step) - step / 2
-      if (Math.abs(local) > BLOCK / 2 - 0.3) continue
-      parts.push(
-        piece(box(), P.marking, [axis, GROUND_Y, mid], [DASH.width, 0.02, DASH.length]),
-        piece(box(), P.marking, [mid, GROUND_Y, axis], [DASH.length, 0.02, DASH.width]),
-      )
-    }
+    for (let j = -n; j <= n; j++)
+      for (let k = 0; k < DASH.count; k++) {
+        const mid = j * step + (k - (DASH.count - 1) / 2) * DASH.step
+        if (Math.hypot(axis, mid) > CITY_RADIUS) continue
+        parts.push(
+          piece(box(), P.marking, [axis, GROUND_Y, mid], [DASH.width, 0.02, DASH.length]),
+          piece(box(), P.marking, [mid, GROUND_Y, axis], [DASH.length, 0.02, DASH.width]),
+        )
+      }
   }
 
   const ground = mergeGeometries(parts)

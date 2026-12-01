@@ -33,3 +33,7 @@ export const CCD_LID_PROBE_GROUPS = (DEFAULT_BIT << 16) | FLOOR_BIT
 export function collisionGroupsFor(material: 'green' | 'wall' | undefined): number {
   return material === 'wall' ? DEFAULT_COLLISION_GROUPS : FLOOR_COLLISION_GROUPS
 }
+
+/** Коллайдер в группе FLOOR (пол трассы и сетки пола сплайн-деталей). */
+export const isFloorCollider = (c: { collisionGroups(): number }) =>
+  ((c.collisionGroups() >>> 16) & FLOOR_BIT) !== 0
