@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "id": "29-tomb",
+  "name": "Гробница",
+  "par": 3,
+  "strokeLimit": 8,
+  "start": { "cell": [0, 0] },
+  "tiles": [
+    { "type": "end", "cell": [0, 0], "rot": 180 },
+    { "type": "straight", "cell": [0, 1], "rot": 0 },
+    { "type": "castle", "cell": [0, 2], "rot": 0 },
+    { "type": "end", "cell": [0, 3], "rot": 0 },
+    { "type": "end", "cell": [3, 5], "rot": 180 },
+    { "type": "straight", "cell": [3, 6], "rot": 0 },
+    { "type": "round-corner-a", "cell": [3, 7], "rot": 0 },
+    { "type": "straight", "cell": [2, 7], "rot": 90 },
+    { "type": "hole-round", "cell": [1, 7], "rot": 270 }
+  ],
+  "elements": [
+    {
+      "kind": "teleport",
+      "id": "a",
+      "in": { "cell": [0, 3], "rot": 0 },
+      "out": { "cell": [3, 5], "rot": 0 }
+    }
+  ]
+}

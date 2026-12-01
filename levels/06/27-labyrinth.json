@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "27-labyrinth",
+  "name": "Лабиринт",
+  "par": 3,
+  "strokeLimit": 8,
+  "start": { "cell": [-2, 1] },
+  "tiles": [
+    { "type": "end", "cell": [-2, 1], "rot": 270 },
+    { "type": "narrow-square", "cell": [-1, 1], "rot": 90 },
+    { "type": "skew-large-corner", "cell": [0, 0], "rot": 0 },
+    { "type": "straight", "cell": [1, -1], "rot": 0 },
+    { "type": "round-corner-a", "cell": [1, -2], "rot": 90 },
+    { "type": "straight", "cell": [0, -2], "rot": 90 },
+    { "type": "hole-round", "cell": [-1, -2], "rot": 270 }
+  ],
+  "elements": []
+}

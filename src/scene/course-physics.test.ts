@@ -201,8 +201,13 @@ describe('бортики держат удар максимальной силы
     // падает в обрыв между островами (проверяется в jump-physics.test.ts), с тайлов без бортиков
     // (`open`, `hole-open`, приподнятые без бортиков) — падает с края.
     .filter((l) => !l.elements.some((e) => e.kind === 'water'))
-    // Валы (склон ~34°) на максимальной силе работают как трамплин (city-tiles-physics.test.ts).
-    .filter((l) => !l.tiles.some((t) => ['jump', 'hill-round', 'hill-square'].includes(t.type)))
+    // Рельеф на максимальной силе работает как трамплин: валы (склон ~34°), горб и яма (~12°).
+    .filter(
+      (l) =>
+        !l.tiles.some((t) =>
+          ['jump', 'hill-round', 'hill-square', 'bump', 'bump-down-walls'].includes(t.type),
+        ),
+    )
     .filter((l) => l.tiles.every((t) => TILE_CATALOG[t.type]!.colliders.some(isWall)))
 
   it.each(levels.map((l) => [l.id, l] as const))(

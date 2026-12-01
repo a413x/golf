@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "id": "26-pyramid",
+  "name": "Пирамида",
+  "par": 2,
+  "strokeLimit": 7,
+  "start": { "cell": [0, 0] },
+  "tiles": [
+    { "type": "end", "cell": [0, 0], "rot": 180 },
+    { "type": "bump-down-walls", "cell": [0, 1], "rot": 0 },
+    { "type": "ramp", "cell": [0, 2], "rot": 0 },
+    { "type": "straight-raised", "cell": [0, 3], "rot": 0 },
+    { "type": "hole-round-raised", "cell": [0, 4], "rot": 0 }
+  ],
+  "elements": []
+}

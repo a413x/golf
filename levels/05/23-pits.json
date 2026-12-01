@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "id": "23-pits",
+  "name": "Ямы",
+  "par": 2,
+  "strokeLimit": 7,
+  "start": { "cell": [0, 0] },
+  "tiles": [
+    { "type": "end", "cell": [0, 0], "rot": 180 },
+    { "type": "bump-down-walls", "cell": [0, 1], "rot": 0 },
+    { "type": "narrow-square", "cell": [0, 2], "rot": 0 },
+    { "type": "bump-down-walls", "cell": [0, 3], "rot": 0 },
+    { "type": "straight", "cell": [0, 4], "rot": 0 },
+    { "type": "hole-round", "cell": [0, 5], "rot": 0 }
+  ],
+  "elements": []
+}

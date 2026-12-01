@@ -6,6 +6,7 @@ import type { Course } from '../core/course'
 import { AdaptiveQuality } from './AdaptiveQuality'
 import type { LevelTheme } from '../core/level-schema'
 import { CityScenery } from './sky/CityScenery'
+import { EgyptScenery } from './sky/EgyptScenery'
 import { skyPaletteFor, SUN_DIRECTION } from './sky/palette'
 import { IslandShadow } from './sky/IslandShadow'
 import { Scenery } from './sky/Scenery'
@@ -121,6 +122,8 @@ export function SceneEnvironment({ course, theme }: { course: Course; theme: Lev
       <SkyDome palette={palette} />
       {theme === 'city' ? (
         <CityScenery center={[cx, cz]} radius={radius} />
+      ) : theme === 'egypt' ? (
+        <EgyptScenery center={[cx, cz]} radius={radius} />
       ) : (
         <Scenery center={[cx, cz]} />
       )}

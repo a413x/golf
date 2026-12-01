@@ -194,6 +194,12 @@ function segmentWall(
   }
 }
 
+/** Стенка ломаной с высотой бортика (у поворотов — как у обычных бортиков, а не блоков). */
+const asLaneWall = (c: ColliderDef): ColliderDef =>
+  c.shape === 'box'
+    ? { ...c, size: [c.size[0], h, c.size[2]], position: [c.position[0], y, c.position[2]] }
+    : c
+
 /** Вершины ломаной, отражённые по x: вставки сужений симметричны. */
 const mirrorX = (pts: readonly (readonly [number, number])[]) =>
   pts.map(([x, z]) => [-x, z] as const)
@@ -209,9 +215,10 @@ const polyWalls = (
  * проходы по x на высоте мяча (сняты разрезом модели); остальное — стенки-боксы, над проходами —
  * перемычка выше мяча.
  */
-function tunnel(openings: readonly (readonly [number, number])[]): ColliderDef[] {
-  const half = 0.375
-  const top = 0.3
+function tunnel(
+  openings: readonly (readonly [number, number])[],
+  { half = 0.375, top = 0.3, lintel = 0.21 } = {},
+): ColliderDef[] {
   const bottom = FLOOR_TOP - 0.05
   const inner = 0.4
   const walls: ColliderDef[] = []
@@ -226,7 +233,6 @@ function tunnel(openings: readonly (readonly [number, number])[]): ColliderDef[]
       })
     x = x1
   }
-  const lintel = 0.21
   walls.push({
     shape: 'box',
     size: [inner * 2, top - lintel, half * 2],
@@ -235,6 +241,77 @@ function tunnel(openings: readonly (readonly [number, number])[]): ColliderDef[]
   })
   return walls
 }
+
+/**
+ * Дуга бортика из коротких боксов: лицевая сторона на радиусе r вокруг (cx, cz), толщина WALL_T
+ * в сторону side (1 — наружу от центра, −1 — к центру), углы от a0 до a1 (от +x к +z).
+ */
+function arcWall(
+  cx: number,
+  cz: number,
+  r: number,
+  side: 1 | -1,
+  a0: number,
+  a1: number,
+  segments: number,
+): ColliderDef[] {
+  const rm = r + (side * WALL_T) / 2
+  const da = (a1 - a0) / segments
+  const chord = 2 * rm * Math.sin(Math.abs(da) / 2) + 0.02
+  return Array.from({ length: segments }, (_, i) => {
+    const a = a0 + (i + 0.5) * da
+    return {
+      shape: 'box',
+      size: [WALL_T, h, chord],
+      position: [cx + Math.cos(a) * rm, y, cz + Math.sin(a) * rm],
+      rotation: [0, -a, 0],
+      material: 'wall',
+    } satisfies ColliderDef
+  })
+}
+
+/** Столбик бортика в углу клетки (как у поворотов Kenney). */
+const post = (x: number, z: number): ColliderDef => ({
+  shape: 'box',
+  size: [WALL_T, h, WALL_T],
+  position: [x, y, z],
+  material: 'wall',
+})
+
+/**
+ * Яма `bump-down-walls`: плоское дно радиусом 0,15 на 3,3 см ниже пола, конус (~12°) до 0,3.
+ * Быстрый мяч выезжает из ямы по склону и подпрыгивает — как с вала.
+ */
+export const PIT_PROFILE: readonly SlopePoint[] = [
+  [0, -0.0333],
+  [0.15, -0.0333],
+  [0.3, 0],
+]
+/** Выступы квадратного сужения narrow-square по стороне +x. */
+const NARROW_SQUARE: readonly (readonly [number, number])[] = [
+  [0.4, -0.25],
+  [0.2, -0.25],
+  [0.2, 0.25],
+  [0.4, 0.25],
+]
+/**
+ * Большой скошенный поворот skew-large-corner (блок 2×2, локальные −1…1): лицевые стороны
+ * внутренней и внешней стенок — диагонали x + z ≈ −0,82 и ≈ 0,07 со скруглёнными концами у краёв.
+ */
+const SKEW_LARGE_INNER: readonly (readonly [number, number])[] = [
+  [-1, 0.1],
+  [-0.904, 0.081],
+  [0.081, -0.904],
+  [0.1, -1],
+]
+const SKEW_LARGE_OUTER: readonly (readonly [number, number])[] = [
+  [-1, 0.9],
+  [-0.8, 0.846],
+  [-0.717, 0.783],
+  [0.783, -0.717],
+  [0.846, -0.8],
+  [0.9, -1],
+]
 
 /** Профили рельефа Kenney вдоль z (подъём над полом), сняты с моделей. */
 export const HILL_ROUND_PROFILE: readonly SlopePoint[] = [
@@ -506,6 +583,78 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
       ...polyWalls(NARROW_BLOCK, [0.5, 0]),
       ...polyWalls(mirrorX(NARROW_BLOCK), [-0.5, 0]),
     ],
+  },
+  // Египетские тайлы Kenney (уровни 5–6).
+  /**
+   * Скруглённый поворот: открыт в −x и −z, как `corner`; бортик — дуга радиусом 0,9 м вокруг
+   * внутреннего угла (−0,5; −0,5), во внутреннем углу столбик. За дугой пола у модели нет.
+   */
+  'round-corner-a': {
+    model: model('round-corner-a'),
+    partialFloor: true,
+    colliders: [...arcWall(-0.5, -0.5, 0.9, 1, 0, Math.PI / 2, 10), post(-0.45, -0.45)],
+  },
+  /**
+   * Большой плавный поворот на 2×2 клетки: дорожка — кольцо радиусами 1,1–1,9 м вокруг угла
+   * блока (−1; −1). Вход с −x в ряду +z, выход в −z в столбце +x.
+   */
+  'round-large-corner': {
+    model: model('round-large-corner'),
+    size: 2,
+    partialFloor: true,
+    colliders: [
+      ...arcWall(-1, -1, 1.1, -1, 0, Math.PI / 2, 8),
+      ...arcWall(-1, -1, 1.9, 1, 0, Math.PI / 2, 14),
+    ],
+  },
+  /** Большой поворот на 2×2 клетки с прямыми диагональными стенками. */
+  'skew-large-corner': {
+    model: model('skew-large-corner'),
+    size: 2,
+    partialFloor: true,
+    colliders: [
+      ...polyWalls(SKEW_LARGE_INNER, [-1, -1]).map(asLaneWall),
+      ...polyWalls(SKEW_LARGE_OUTER, [1, 1]).map(asLaneWall),
+    ],
+  },
+  /** Замок: две башни поперёк дорожки и проезд шириной 0,25 м под аркой. */
+  castle: {
+    model: model('castle'),
+    colliders: [
+      wallX(-1),
+      wallX(1),
+      ...tunnel([[-0.125, 0.125]], { half: 0.175, top: 0.65, lintel: 0.22 }),
+    ],
+  },
+  /** Круглая яма посередине дорожки с бортиками. */
+  'bump-down-walls': {
+    model: model('bump-down-walls'),
+    colliders: [wallX(-1), wallX(1)],
+    dome: PIT_PROFILE,
+  },
+  /** Сужение прямоугольными выступами до 0,4 м на длине 0,5 м. */
+  'narrow-square': {
+    model: model('narrow-square'),
+    colliders: [
+      wallX(-1),
+      wallX(1),
+      ...polyWalls(NARROW_SQUARE, [0.5, 0]),
+      ...polyWalls(mirrorX(NARROW_SQUARE), [-0.5, 0]),
+    ],
+  },
+  /** Начало развилки: разделитель со стороны +z (продолжается тайлом `split`). */
+  'split-start': {
+    model: model('split-start'),
+    colliders: [
+      wallX(-1),
+      wallX(1),
+      { shape: 'box', size: [0.1, h, 0.5], position: [0, y, 0.25], material: 'wall' },
+    ],
+  },
+  /** Конец бортиков: со стороны −z столбики, дальше дорожка без бортиков. */
+  'walls-to-open': {
+    model: model('walls-to-open'),
+    colliders: [post(-0.45, -0.45), post(0.45, -0.45)],
   },
   // Приподнятые тайлы: обычная модель Kenney на высоте RAISED, без опор (плейтест 2026-11-30).
   'straight-raised': {

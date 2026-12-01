@@ -1,7 +1,7 @@
 /**
  * Оформление уровня (тема набора лунок, `LevelSetSchema.theme`): «парк» — модели Kenney как есть,
- * «город» — те же модели с городским атласом цветов (`colormap-city.png`, делает
- * `scripts/gen-city-colormap.py`): серые дорожки, жёлтые бортики, жёлто-серые объекты.
+ * остальные темы — те же модели со своим атласом цветов (`colormap-<тема>.png`, делает
+ * `scripts/gen-theme-colormaps.py`): город — светлый бетон и жёлтые бортики, Египет — песчаник.
  */
 import { createContext, useContext } from 'react'
 import {
@@ -19,37 +19,44 @@ export const ThemeContext = createContext<LevelTheme>('park')
 
 export const useLevelTheme = () => useContext(ThemeContext)
 
-const CITY_COLORMAP = `${import.meta.env.BASE_URL}models/kenney/Textures/colormap-city.png`
+type PaintedTheme = Exclude<LevelTheme, 'park'>
 
-let cityMap: Texture | null = null
-/** Городской атлас: грузится один раз, настройки выборки — как у атласа из GLB. */
-function cityTexture(like: Texture): Texture {
-  if (!cityMap) {
-    cityMap = new TextureLoader().load(CITY_COLORMAP)
-    cityMap.colorSpace = SRGBColorSpace
-    cityMap.flipY = like.flipY
-    cityMap.magFilter = like.magFilter
-    cityMap.minFilter = like.minFilter
-    cityMap.wrapS = like.wrapS
-    cityMap.wrapT = like.wrapT
+const colormapUrl = (theme: PaintedTheme) =>
+  `${import.meta.env.BASE_URL}models/kenney/Textures/colormap-${theme}.png`
+
+const maps = new Map<PaintedTheme, Texture>()
+/** Атлас темы: грузится один раз, настройки выборки — как у атласа из GLB. */
+function themeTexture(theme: PaintedTheme, like: Texture): Texture {
+  let map = maps.get(theme)
+  if (!map) {
+    map = new TextureLoader().load(colormapUrl(theme))
+    map.colorSpace = SRGBColorSpace
+    map.flipY = like.flipY
+    map.magFilter = like.magFilter
+    map.minFilter = like.minFilter
+    map.wrapS = like.wrapS
+    map.wrapT = like.wrapT
+    maps.set(theme, map)
   }
-  return cityMap
+  return map
 }
 
-/** Городские копии материалов Kenney: одна на исходный материал. */
-const cityMaterials = new WeakMap<Material, Material>()
+/** Копии материалов Kenney под тему: одна на исходный материал и тему. */
+const themed = new Map<PaintedTheme, WeakMap<Material, Material>>()
 
-function cityMaterial(m: Material): Material {
+function themedMaterial(theme: PaintedTheme, m: Material): Material {
   const map = (m as MeshStandardMaterial).map
   if (!map) return m
-  let city = cityMaterials.get(m)
-  if (!city) {
-    const copy = m.clone() as MeshStandardMaterial
-    copy.map = cityTexture(map)
-    city = copy
-    cityMaterials.set(m, city)
+  let cache = themed.get(theme)
+  if (!cache) themed.set(theme, (cache = new WeakMap()))
+  let copy = cache.get(m)
+  if (!copy) {
+    const c = m.clone() as MeshStandardMaterial
+    c.map = themeTexture(theme, map)
+    copy = c
+    cache.set(m, copy)
   }
-  return city
+  return copy
 }
 
 /**
@@ -58,11 +65,10 @@ function cityMaterial(m: Material): Material {
  */
 export function applyTheme(object: Object3D, theme: LevelTheme): void {
   if (theme === 'park') return
+  const paint = (m: Material) => themedMaterial(theme, m)
   object.traverse((o) => {
     const mesh = o as Mesh
     if (!mesh.isMesh) return
-    mesh.material = Array.isArray(mesh.material)
-      ? mesh.material.map(cityMaterial)
-      : cityMaterial(mesh.material)
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(paint) : paint(mesh.material)
   })
 }

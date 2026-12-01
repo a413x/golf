@@ -29,12 +29,13 @@ export function IslandShadow({ course, color }: { course: Course; color: string 
       ctx.fillStyle = '#fff'
       const x0 = min[0] - MARGIN
       const z0 = min[2] - MARGIN
-      for (const t of course.tiles) {
-        // Клетка 1×1 м с центром в position; чуть шире, чтобы стыки слились.
-        const x = (t.position[0] - 0.55 - x0) * PX_PER_M
-        const z = (t.position[2] - 0.55 - z0) * PX_PER_M
-        ctx.fillRect(x, z, 1.1 * PX_PER_M, 1.1 * PX_PER_M)
-      }
+      for (const t of course.tiles)
+        for (const [cx, cz] of t.covers) {
+          // Клетка 1×1 м; чуть шире, чтобы стыки слились.
+          const x = (cx - 0.55 - x0) * PX_PER_M
+          const z = (cz - 0.55 - z0) * PX_PER_M
+          ctx.fillRect(x, z, 1.1 * PX_PER_M, 1.1 * PX_PER_M)
+        }
     }
     const texture = new CanvasTexture(canvas)
     return {

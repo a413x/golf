@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "id": "24-caravan",
+  "name": "Караван",
+  "par": 2,
+  "strokeLimit": 7,
+  "start": { "cell": [-2, 1] },
+  "tiles": [
+    { "type": "end", "cell": [-2, 1], "rot": 270 },
+    { "type": "straight", "cell": [-1, 1], "rot": 90 },
+    { "type": "round-large-corner", "cell": [0, 0], "rot": 0 },
+    { "type": "straight", "cell": [1, -1], "rot": 0 },
+    { "type": "hole-round", "cell": [1, -2], "rot": 180 }
+  ],
+  "elements": []
+}

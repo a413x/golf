@@ -73,6 +73,23 @@ export interface CourseTileDef extends TileDef {
    * подъём на последнем радиусе — 0. Дальше до краёв клетки ровный пол.
    */
   dome?: readonly SlopePoint[]
+  /**
+   * Тайл на 2×2 клетки (большие повороты Kenney): занимает клетку `cell` и соседние по +x и +z,
+   * модель стоит в центре блока. Пол — ровный во всех четырёх клетках.
+   */
+  size?: 2
+}
+
+/** Клетки, которые занимает тайл: одна или блок 2×2 от `cell` в сторону +x и +z. */
+export function tileCells(cell: Cell, size: 1 | 2 = 1): Cell[] {
+  if (size === 1) return [cell]
+  const [x, z] = cell
+  return [
+    [x, z],
+    [x + 1, z],
+    [x, z + 1],
+    [x + 1, z + 1],
+  ]
 }
 
 export interface PlacedTile {
@@ -93,6 +110,8 @@ export interface PlacedTile {
   opening?: { halfX: number; halfZ: number }
   /** Радиальный профиль горба (тайл `bump`). */
   dome?: readonly SlopePoint[]
+  /** Все клетки тайла (у тайлов 2×2 — четыре); у обычных — только `cell`. */
+  covers: Cell[]
 }
 
 export interface PlacedHole {
@@ -427,12 +446,19 @@ export function buildCourse(
   for (const tile of level.tiles) {
     const def = catalog[tile.type]
     if (!def) throw new CourseError(`${level.id}: неизвестный тайл «${tile.type}»`)
-    const k = key(tile.cell[0], tile.cell[1])
-    if (occupied.has(k)) throw new CourseError(`${level.id}: два тайла в клетке [${k}]`)
-    occupied.add(k)
+    const covers = tileCells(tile.cell, def.size ?? 1)
+    for (const [x, z] of covers) {
+      const k = key(x, z)
+      if (occupied.has(k)) throw new CourseError(`${level.id}: два тайла в клетке [${k}]`)
+      occupied.add(k)
+    }
 
     const lift = def.elevation ?? 0
-    const [cx, , cz] = cellCenter(tile.cell)
+    const [ax, , az] = cellCenter(tile.cell)
+    // Тайл 2×2 стоит в центре своего блока.
+    const shift = def.size === 2 ? TILE_SIZE / 2 : 0
+    const cx = ax + shift
+    const cz = az + shift
     const position: Vec3 = [cx, lift, cz]
     const yaw = degToRad(tile.rot as Rotation)
     const placed: PlacedTile = {
@@ -441,6 +467,7 @@ export function buildCourse(
       position,
       yaw,
       colliders: def.colliders,
+      covers,
     }
     tiles.push(placed)
 
@@ -463,12 +490,22 @@ export function buildCourse(
       const center: Vec3 = [position[0] + local[0], 0, position[2] + local[2]]
       holes.push(buildHole(position, center))
       mesh.cellWithOpening(position, center, HOLE.halfOpening, HOLE.halfOpening, lift + FLOOR_TOP)
+    } else if (def.size === 2) {
+      const cells = floorCells.get(lift) ?? []
+      for (const c of covers) {
+        cells.push(c)
+        mesh.cell(cellCenter(c), lift + FLOOR_TOP)
+      }
+      floorCells.set(lift, cells)
     } else if (def.dome) {
       placed.dome = def.dome
       mesh.dome(position, lift + FLOOR_TOP, def.dome)
-      const cells = floorCells.get(lift) ?? []
-      cells.push(tile.cell)
-      floorCells.set(lift, cells)
+      // Под горбом — бокс-страховка ровного пола; под ямой он лёг бы выше её дна.
+      if (def.dome.every(([, rise]) => rise >= 0)) {
+        const cells = floorCells.get(lift) ?? []
+        cells.push(tile.cell)
+        floorCells.set(lift, cells)
+      }
     } else if (def.opening) {
       const turned = Math.abs(Math.sin(yaw)) > 0.5
       const opening = turned
@@ -501,8 +538,8 @@ export function buildCourse(
       ? degToRad(level.camera.yaw)
       : Math.atan2(start[0] - hole[0], start[2] - hole[2])
 
-  const xs = level.tiles.map((t) => t.cell[0] * TILE_SIZE)
-  const zs = level.tiles.map((t) => t.cell[1] * TILE_SIZE)
+  const xs = tiles.flatMap((t) => t.covers.map((c) => c[0] * TILE_SIZE))
+  const zs = tiles.flatMap((t) => t.covers.map((c) => c[1] * TILE_SIZE))
   const half = TILE_SIZE / 2
   const top = Math.max(
     ...tiles.map(
@@ -538,7 +575,7 @@ const sameCell = (a: Cell, b: Cell) => a[0] === b[0] && a[1] === b[1]
  */
 export function floorHeightAt(course: Pick<Course, 'tiles'>, x: number, z: number): number | null {
   const cell: Cell = [Math.round(x / TILE_SIZE), Math.round(z / TILE_SIZE)]
-  const tile = course.tiles.find((t) => sameCell(t.cell, cell))
+  const tile = course.tiles.find((t) => t.covers.some((c) => sameCell(c, cell)))
   if (!tile) return null
   const base = tile.position[1] + FLOOR_TOP
   if (tile.opening) {

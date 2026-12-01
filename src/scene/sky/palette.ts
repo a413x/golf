@@ -50,7 +50,32 @@ export const CITY_PALETTE = {
   shadow: '#23272d',
 } as const
 
-/** Цвета, общие для обеих тем: небо, фон, тень трассы. */
+/**
+ * Палитра «Египта» (тема `egypt`): тёплое небо и дымка пустыни, песок дюн, пирамиды из известняка,
+ * пальмы оазиса.
+ */
+export const EGYPT_PALETTE = {
+  zenith: '#3f94d6',
+  sky: '#9cc9e8',
+  horizon: '#f2e4c4',
+  below: '#e6cf9c',
+  sun: '#fff0c4',
+  /** Песок: основной и пятна дюн. */
+  ground: '#dcbc7f',
+  sand: ['#d6b373', '#e2c68c', '#cfa968', '#e8cf98'],
+  /** Пирамиды и обелиски: известняк в тени и на свету. */
+  stone: ['#d9c08a', '#cdb07a', '#e3cc98'],
+  /** Верхушки обелисков (позолота). */
+  gold: '#d8a93a',
+  /** Пальмы: стволы и листья; камни. */
+  trunk: '#8a6a45',
+  leaves: ['#4f8f3a', '#5c9c40', '#447f33'],
+  rock: ['#b48a5a', '#a37a4c'],
+  cloud: '#ffffff',
+  shadow: '#7a5a30',
+} as const
+
+/** Цвета, общие для всех тем: небо, фон, тень трассы. */
 export interface SkyPalette {
   zenith: string
   sky: string
@@ -63,7 +88,7 @@ export interface SkyPalette {
 }
 
 export const skyPaletteFor = (theme: 'park' | 'city' | 'egypt'): SkyPalette =>
-  theme === 'city' ? CITY_PALETTE : PALETTE
+  theme === 'city' ? CITY_PALETTE : theme === 'egypt' ? EGYPT_PALETTE : PALETTE
 
 /** Направление на солнце (не нормировано): совпадает с направленным светом и ореолом на небе. */
 export const SUN_DIRECTION = [0.45, 0.8, 0.35] as const

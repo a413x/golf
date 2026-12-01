@@ -7,7 +7,7 @@
  * сработает аут.
  */
 import type { TileDef } from './colliders'
-import { KILL_Y, TILE_SIZE, type Box } from './course'
+import { KILL_Y, TILE_SIZE, tileCells, type Box } from './course'
 import type { Water } from './elements/water'
 import type { Level } from './level-schema'
 import type { Cell, Vec3 } from './math'
@@ -129,10 +129,18 @@ export function ballPathHitsWater(
  */
 export function validateWater(
   level: Pick<Level, 'id' | 'start' | 'tiles' | 'elements'>,
-  catalog: Readonly<Record<string, TileDef>>,
+  catalog: Readonly<Record<string, TileDef & { size?: 2 }>>,
 ): string[] {
   const problems: string[] = []
-  const tileAt = new Map(level.tiles.map((t) => [`${t.cell[0]},${t.cell[1]}`, t]))
+  // Тайл 2×2 занимает четыре клетки: вода не должна лечь ни под одну.
+  const tileAt = new Map(
+    level.tiles.flatMap((t) =>
+      tileCells(t.cell, catalog[t.type]?.size ?? 1).map(([x, z]): [string, typeof t] => [
+        `${x},${z}`,
+        t,
+      ]),
+    ),
+  )
   const xs = level.tiles.map((t) => t.cell[0])
   const zs = level.tiles.map((t) => t.cell[1])
   const m = WATER_MAX_MARGIN
