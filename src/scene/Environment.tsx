@@ -127,7 +127,7 @@ export function SceneEnvironment({ course, theme }: { course: Course; theme: Lev
       ) : (
         <Scenery center={[cx, cz]} />
       )}
-      <IslandShadow course={course} color={palette.shadow} />
+      <IslandShadow course={course} color={palette.shadow} lift={theme === 'city' ? 0.15 : 0} />
       <AdaptiveQuality />
     </>
   )

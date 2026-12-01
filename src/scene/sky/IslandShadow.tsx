@@ -15,7 +15,16 @@ const BLUR_M = 0.3
  * Это замена `ContactShadows`: у тайлов Kenney нет нижних граней, и камера снизу их не видит.
  * Рисуется один раз на уровень, в кадре ничего не стоит.
  */
-export function IslandShadow({ course, color }: { course: Course; color: string }) {
+export function IslandShadow({
+  course,
+  color,
+  lift = 0,
+}: {
+  course: Course
+  color: string
+  /** Подъём над землёй, м: в городе тень лежит на тротуарах кварталов. */
+  lift?: number
+}) {
   const { texture, width, depth, cx, cz } = useMemo(() => {
     const { min, max } = course.bounds
     const width = max[0] - min[0] + MARGIN * 2
@@ -50,7 +59,7 @@ export function IslandShadow({ course, color }: { course: Course; color: string 
   useEffect(() => () => texture.dispose(), [texture])
 
   return (
-    <mesh position={[cx, GROUND_Y + 0.03, cz]} rotation-x={-Math.PI / 2} renderOrder={1}>
+    <mesh position={[cx, GROUND_Y + 0.03 + lift, cz]} rotation-x={-Math.PI / 2} renderOrder={1}>
       <planeGeometry args={[width, depth]} />
       <meshBasicMaterial
         color={color}

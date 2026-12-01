@@ -2,7 +2,7 @@
  * Полупрозрачность модели, пока мяч внутри неё (мельница, тоннели, замок): видно мяч и куда целиться.
  * Общая для препятствий (elements/Obstacle.tsx) и тайлов трассы (Level.tsx).
  */
-import type { Material, Mesh, Object3D } from 'three'
+import { BufferGeometry, Matrix4, Mesh, Vector3, type Material, type Object3D } from 'three'
 import type { Vec3 } from '../core/math'
 
 export const SEE_THROUGH_OPACITY = 0.25
@@ -53,5 +53,57 @@ export function fadeMaterials(
     m.transparent = !opaque
     m.depthWrite = opaque
     m.opacity = opaque ? 1 : state.opacity
+  }
+}
+
+/**
+ * Отделяет от модели часть, которая станет прозрачной: треугольники, центр которых в боксе part
+ * (координаты корня модели), уходят в дочернюю сетку со своей копией материала (она — в materials),
+ * остальное остаётся в исходной сетке со своим материалом. Так у тоннеля прозрачен только блок,
+ * а пол и бортики под ним — нет.
+ */
+export function splitFadePart(
+  object: Object3D,
+  part: SeeThroughBox,
+  materials: Set<Material>,
+): void {
+  object.updateMatrixWorld(true)
+  const toRoot = new Matrix4().copy(object.matrixWorld).invert()
+  const meshes: Mesh[] = []
+  object.traverse((o) => {
+    if ((o as Mesh).isMesh) meshes.push(o as Mesh)
+  })
+  const a = new Vector3()
+  const b = new Vector3()
+  const c = new Vector3()
+  for (const mesh of meshes) {
+    if (Array.isArray(mesh.material)) continue
+    const local = toRoot.clone().multiply(mesh.matrixWorld)
+    const src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry
+    const pos = src.getAttribute('position')
+    const keep: number[] = []
+    const fade: number[] = []
+    for (let i = 0; i < pos.count; i += 3) {
+      a.fromBufferAttribute(pos, i)
+      b.fromBufferAttribute(pos, i + 1)
+      c.fromBufferAttribute(pos, i + 2)
+      const center = a.add(b).add(c).divideScalar(3).applyMatrix4(local)
+      const inside = insideBox(part, [center.x, center.y, center.z])
+      ;(inside ? fade : keep).push(i, i + 1, i + 2)
+    }
+    if (fade.length === 0) continue
+    const withIndex = (index: number[]) => {
+      const g = new BufferGeometry()
+      for (const [name, attr] of Object.entries(src.attributes)) g.setAttribute(name, attr)
+      g.setIndex(index)
+      return g
+    }
+    mesh.geometry = withIndex(keep)
+    const material = mesh.material.clone()
+    materials.add(material)
+    const faded = new Mesh(withIndex(fade), material)
+    faded.castShadow = mesh.castShadow
+    faded.receiveShadow = mesh.receiveShadow
+    mesh.add(faded)
   }
 }

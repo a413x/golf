@@ -9,7 +9,13 @@ import { collisionGroupsFor, FLOOR_COLLISION_GROUPS } from './collision-groups'
 import { usePhysicsConfig } from './usePhysicsConfig'
 import { HoleDecor } from './HoleDecor'
 import { ALL_MODELS, TILE_CATALOG } from './tiles/catalog'
-import { fadeMaterials, insideBox, ownMaterials, type SeeThroughBox } from './see-through'
+import {
+  fadeMaterials,
+  insideBox,
+  ownMaterials,
+  splitFadePart,
+  type SeeThroughBox,
+} from './see-through'
 import { applyTheme, useLevelTheme } from './theme'
 import { rotateY } from '../core/course'
 import type { BallHandle } from './ball-handle'
@@ -20,7 +26,15 @@ const url = (path: string) => `${base}${path}`
 ALL_MODELS.forEach((m) => useGLTF.preload(url(m)))
 
 /** Модель Kenney. Сцена GLTF клонируется: один тайл может стоять в нескольких клетках. */
-function Model({ path, materials }: { path: string; materials?: Set<Material> }) {
+function Model({
+  path,
+  materials,
+  fadePart,
+}: {
+  path: string
+  materials?: Set<Material>
+  fadePart?: SeeThroughBox
+}) {
   const { scene } = useGLTF(url(path))
   const theme = useLevelTheme()
   const clone = useMemo(() => {
@@ -30,9 +44,13 @@ function Model({ path, materials }: { path: string; materials?: Set<Material> })
       o.receiveShadow = true
     })
     applyTheme(c, theme)
-    if (materials) ownMaterials(c, materials)
+    // Прозрачной становится только часть модели (блок тоннеля), если она задана.
+    if (materials) {
+      if (fadePart) splitFadePart(c, fadePart, materials)
+      else ownMaterials(c, materials)
+    }
     return c
-  }, [scene, theme, materials])
+  }, [scene, theme, materials, fadePart])
   return <primitive object={clone} />
 }
 
@@ -112,7 +130,7 @@ function Tile({ tile, ball }: { tile: PlacedTile; ball: BallHandle }) {
   const materials = useSeeThrough(tile, def.seeThrough, ball)
   return (
     <group position={[...tile.position]} rotation-y={tile.yaw}>
-      <Model path={def.model} materials={materials} />
+      <Model path={def.model} materials={materials} fadePart={def.fadePart} />
       {tile.colliders.map((c, i) => (
         <Collider key={i} def={c} />
       ))}

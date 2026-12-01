@@ -316,6 +316,9 @@ const SKEW_LARGE_OUTER: readonly (readonly [number, number])[] = [
 /** Мяч под тоннелем и замком не виден: пока он в этом боксе (с запасом у входа), модель прозрачна. */
 const TUNNEL_SEE_THROUGH = { min: [-0.45, 0, -0.6], max: [0.45, 0.45, 0.6] } as const
 const CASTLE_SEE_THROUGH = { min: [-0.45, 0, -0.45], max: [0.45, 0.75, 0.45] } as const
+/** Прозрачна только надстройка: блок тоннеля и башни замка; пол (0,063) и бортики по краям — нет. */
+const TUNNEL_PART = { min: [-0.41, 0.07, -0.4], max: [0.41, 0.5, 0.4] } as const
+const CASTLE_PART = { min: [-0.5, 0.07, -0.22], max: [0.5, 0.8, 0.22] } as const
 
 /** Профили рельефа Kenney вдоль z (подъём над полом), сняты с моделей. */
 export const HILL_ROUND_PROFILE: readonly SlopePoint[] = [
@@ -495,18 +498,21 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   /** Тоннель с широким проходом (~35 см на высоте мяча). */
   'tunnel-wide': {
     seeThrough: TUNNEL_SEE_THROUGH,
+    fadePart: TUNNEL_PART,
     model: model('tunnel-wide'),
     colliders: [wallX(-1), wallX(1), ...tunnel([[-0.175, 0.175]])],
   },
   /** Тоннель с узким проходом (15 см при диаметре мяча 10 см). */
   'tunnel-narrow': {
     seeThrough: TUNNEL_SEE_THROUGH,
+    fadePart: TUNNEL_PART,
     model: model('tunnel-narrow'),
     colliders: [wallX(-1), wallX(1), ...tunnel([[-0.075, 0.075]])],
   },
   /** Тоннель с двумя проходами по бокам от опоры. */
   'tunnel-double': {
     seeThrough: TUNNEL_SEE_THROUGH,
+    fadePart: TUNNEL_PART,
     model: model('tunnel-double'),
     colliders: [
       wallX(-1),
@@ -627,6 +633,7 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   /** Замок: две башни поперёк дорожки и проезд шириной 0,25 м под аркой. */
   castle: {
     seeThrough: CASTLE_SEE_THROUGH,
+    fadePart: CASTLE_PART,
     model: model('castle'),
     colliders: [
       wallX(-1),

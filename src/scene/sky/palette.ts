@@ -40,6 +40,8 @@ export const CITY_PALETTE = {
   ground: '#4c5158',
   /** Тротуары и дворы кварталов. */
   pavement: ['#737a83', '#6a7179', '#7b828a'],
+  /** Разметка улиц. */
+  marking: '#e6e3d6',
   cloud: '#ffffff',
   shadow: '#23272d',
 } as const

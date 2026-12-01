@@ -29,8 +29,14 @@ const BLOCK = 9
 const STREET = 3
 /** Город до этого расстояния от центра трассы, м. */
 const CITY_RADIUS = 95
-/** Свободная площадь вокруг трассы, м: под ней лежит тень «острова». */
+/**
+ * Зона под трассой и вокруг неё, м сверх её полудиагонали: кварталы и улицы есть, но дома маленькие
+ * (до PLAZA_HOUSE_H), далеко внизу — место под трассой не пустует, а камере ничего не мешает.
+ */
 const PLAZA_MARGIN = 6
+const PLAZA_HOUSE_H = 2.4
+/** Разметка улиц: пунктир по оси, м. */
+const DASH = { length: 1.2, gap: 1.3, width: 0.16 }
 /** Ближняя зона (от края трассы, м): дома заметно ниже уровня трассы. */
 const NEAR_ZONE = 14
 /** Дальше этого расстояния — упрощённые дома (low-detail). */
@@ -102,11 +108,14 @@ function layoutCity(radius: number) {
       const cz = j * (BLOCK + STREET)
       const dist = Math.hypot(cx, cz)
       if (dist > CITY_RADIUS) continue
-      // Площадь под трассой свободна: там лежит её тень.
-      if (Math.max(Math.abs(cx), Math.abs(cz)) - BLOCK / 2 < plaza) continue
+      const underCourse = Math.max(Math.abs(cx), Math.abs(cz)) - BLOCK / 2 < plaza
       parts.push(piece(box(), pick(P.pavement, rand), [cx, GROUND_Y, cz], [BLOCK, CURB, BLOCK]))
       const edge = dist - radius
-      const maxH = edge < NEAR_ZONE ? -GROUND_Y - 3 : Math.min(44, 7 + (edge - NEAR_ZONE) * 0.95)
+      const maxH = underCourse
+        ? PLAZA_HOUSE_H
+        : edge < NEAR_ZONE
+          ? -GROUND_Y - 3
+          : Math.min(44, 7 + (edge - NEAR_ZONE) * 0.95)
       const four = rand() < 0.7
       const size = four ? BLOCK / 2 - 0.6 : BLOCK - 1.2
       for (let k = 0; k < (four ? 4 : 1); k++) {
@@ -115,6 +124,22 @@ function layoutCity(radius: number) {
         lots.push({ x: cx + ox, z: cz + oz, size, maxH, dist })
       }
     }
+
+  // Пунктир по оси улиц (между кварталами), в обе стороны; на перекрёстках разметки нет.
+  const step = BLOCK + STREET
+  for (let i = -n - 1; i <= n; i++) {
+    const axis = i * step + step / 2
+    for (let t = -CITY_RADIUS; t < CITY_RADIUS; t += DASH.length + DASH.gap) {
+      const mid = t + DASH.length / 2
+      if (Math.hypot(axis, mid) > CITY_RADIUS) continue
+      const local = (((mid % step) + step) % step) - step / 2
+      if (Math.abs(local) > BLOCK / 2 - 0.3) continue
+      parts.push(
+        piece(box(), P.marking, [axis, GROUND_Y, mid], [DASH.width, 0.02, DASH.length]),
+        piece(box(), P.marking, [mid, GROUND_Y, axis], [DASH.length, 0.02, DASH.width]),
+      )
+    }
+  }
 
   const ground = mergeGeometries(parts)
   parts.forEach((p) => p.dispose())

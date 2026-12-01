@@ -122,7 +122,7 @@ function buildDesert(radius: number) {
     place(giza + Math.PI * (0.6 + rand() * 1.1), 38 + rand() * 16, b, pick(P.stone, rand))
   }
 
-  // Обелиски: кольцо подальше от трассы, верх ниже уровня трассы вблизи.
+  // Обелиски: кольцо подальше от трассы, верх ниже уровня трассы вблизи; не на пирамидах.
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2 + rand() * 0.3
     const d = flat + 4 + rand() * 18
@@ -130,6 +130,8 @@ function buildDesert(radius: number) {
     const z = Math.sin(a) * d
     const h = d < flat + 10 ? 3.2 + rand() * 1.5 : 5 + rand() * 4
     const w = 0.35 + h * 0.04
+    // Не из пирамиды: обелиск вставал прямо в основание (плейтест).
+    if (overlaps(placed, x, z, w / 2 + 1)) continue
     const y = duneY(x, z, flat)
     parts.push(
       piece(
