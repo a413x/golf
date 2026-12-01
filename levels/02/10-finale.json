@@ -24,6 +24,6 @@
       "cell": [0, 2],
       "motion": { "type": "rotate", "axis": "z", "period": 3 }
     },
-    { "kind": "booster", "cell": [-1, 3], "dir": 270, "targetSpeed": 4.8 }
+    { "kind": "booster", "cell": [-1, 3], "dir": 270, "targetSpeed": 4.6 }
   ]
 }

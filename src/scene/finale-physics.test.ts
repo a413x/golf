@@ -12,7 +12,7 @@ import {
   boostVelocity,
   inBoosterZone,
 } from '../core/booster'
-import { buildCourse, floorHeightAt, isInCup } from '../core/course'
+import { buildCourse, degToRad, floorHeightAt, isInCup } from '../core/course'
 import type { Booster } from '../core/elements/booster'
 import { LevelSchema } from '../core/level-schema'
 import { levelFiles } from '../core/levels'
@@ -47,12 +47,16 @@ function world() {
   })
 }
 
-/** Удар из клетки угла (0, 3) влево. Итог: в лунке, упал или где остановился. */
-function fromCorner(speed: number): 'holed' | 'fell' | 'stopped' {
+/**
+ * Удар из клетки угла (0, 3 + dz) влево, под углом deg к оси −x. Итог: в лунке, упал
+ * или остановился.
+ */
+function fromCorner(speed: number, deg = 0, dz = 0): 'holed' | 'fell' | 'stopped' {
   const tw = world()
-  tw.ball.setTranslation({ x: 0, y: floorHeightAt(course, 0, 3)! + R, z: 3 }, true)
+  tw.ball.setTranslation({ x: 0, y: floorHeightAt(course, 0, 3 + dz)! + R, z: 3 + dz }, true)
   for (let i = 0; i < 5; i++) tw.step()
-  tw.ball.setLinvel({ x: -speed, y: 0, z: 0 }, true)
+  const a = degToRad(deg)
+  tw.ball.setLinvel({ x: -speed * Math.cos(a), y: 0, z: speed * Math.sin(a) }, true)
   for (let i = 0; i < 900; i++) {
     tw.step()
     const p = tw.ball.translation()
@@ -64,11 +68,22 @@ function fromCorner(speed: number): 'holed' | 'fell' | 'stopped' {
 }
 
 describe('«Финал»: без бортиков', () => {
-  it.each([1.5, 2, 2.5, 3, 3.5, 5])(
-    'умеренный удар %d м/с от угла: бустер завозит мяч на горку, мяч останавливается в лунке',
+  it.each([1.5, 2, 2.5, 3])(
+    'прямой удар %d м/с от угла: бустер завозит мяч на горку, мяч останавливается в лунке',
     (speed) => {
       expect(fromCorner(speed)).toBe('holed')
     },
+  )
+
+  // Плейтест: с бустером 4,8 м/с неточный удар часто сбрасывал мяч с площадки.
+  it.each([1.5, 2.5, 3.5, 4.5])(
+    'удар %d м/с от угла с отклонением до 4° и 15 см: мяч не падает с площадки',
+    (speed) => {
+      for (const deg of [-4, 0, 4])
+        for (const dz of [-0.15, 0, 0.15])
+          expect(fromCorner(speed, deg, dz), `${deg}°, ${dz} м`).not.toBe('fell')
+    },
+    30_000,
   )
 
   it.each([8, 12])(

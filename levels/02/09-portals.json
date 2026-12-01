@@ -12,7 +12,9 @@
     { "type": "end", "cell": [0, 3], "rot": 0 },
     { "type": "end", "cell": [3, 5], "rot": 180 },
     { "type": "open", "cell": [3, 6], "rot": 0 },
-    { "type": "end", "cell": [3, 7], "rot": 0 },
+    { "type": "open", "cell": [3, 7], "rot": 0 },
+    { "type": "open", "cell": [3, 8], "rot": 0 },
+    { "type": "end", "cell": [3, 9], "rot": 0 },
     { "type": "end", "cell": [6, 9], "rot": 270 },
     { "type": "open", "cell": [7, 9], "rot": 90 },
     { "type": "hole-open", "cell": [8, 9], "rot": 90 }
@@ -24,8 +26,14 @@
       "cell": [0, 2],
       "motion": { "type": "rotate", "axis": "y", "period": 2.5 }
     },
-    { "kind": "water", "from": [2, 5], "to": [2, 7] },
-    { "kind": "water", "from": [4, 5], "to": [4, 7] },
+    {
+      "kind": "obstacle",
+      "model": "windmill",
+      "cell": [3, 7],
+      "motion": { "type": "rotate", "axis": "z", "period": 3 }
+    },
+    { "kind": "water", "from": [2, 5], "to": [2, 9] },
+    { "kind": "water", "from": [4, 5], "to": [4, 9] },
     { "kind": "water", "from": [6, 7], "to": [10, 8] },
     { "kind": "water", "from": [6, 10], "to": [10, 11] },
     { "kind": "water", "from": [9, 9], "to": [10, 9] },
@@ -38,7 +46,7 @@
     {
       "kind": "teleport",
       "id": "b",
-      "in": { "cell": [3, 7], "rot": 0 },
+      "in": { "cell": [3, 9], "rot": 0 },
       "out": { "cell": [6, 9], "rot": 90 }
     }
   ]
