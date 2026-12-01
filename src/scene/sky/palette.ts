@@ -62,7 +62,7 @@ export interface SkyPalette {
   shadow: string
 }
 
-export const skyPaletteFor = (theme: 'park' | 'city'): SkyPalette =>
+export const skyPaletteFor = (theme: 'park' | 'city' | 'egypt'): SkyPalette =>
   theme === 'city' ? CITY_PALETTE : PALETTE
 
 /** Направление на солнце (не нормировано): совпадает с направленным светом и ореолом на небе. */

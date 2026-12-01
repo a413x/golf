@@ -56,9 +56,9 @@ export const LevelSetSchema = z.object({
   preview: z.string().optional(),
   /**
    * Оформление уровня: `park` — трава и долина (по умолчанию), `city` — серые дорожки,
-   * жёлто-серые объекты, город вокруг трассы.
+   * жёлто-серые объекты, город вокруг трассы; `egypt` — песчаник, пустыня и пирамиды.
    */
-  theme: z.enum(['park', 'city']).default('park'),
+  theme: z.enum(['park', 'city', 'egypt']).default('park'),
 })
 
 export type LevelTheme = z.infer<typeof LevelSetSchema>['theme']
