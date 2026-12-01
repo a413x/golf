@@ -83,13 +83,48 @@ describe('петля', () => {
   it.each([12, 15, 20, 25])(
     'удар %d м/с: мяч проходит петлю и выезжает на соседнюю полосу',
     (speed) => {
-      const { end, maxY } = shoot(course, speed)
+      // Сильный мяч может отскочить от тупика и пройти петлю обратно: проверяем, что он побывал
+      // на полосе выхода и остался на трассе.
+      const { end, maxY, passed } = shoot(course, speed, -1)
       expect(maxY).toBeGreaterThan(3.7)
-      expect(end.x, JSON.stringify(end)).toBeLessThan(-0.55)
-      expect(end.z).toBeGreaterThan(3.5)
+      expect(passed, JSON.stringify(end)).toBe(true)
       expect(end.y).toBeGreaterThan(0)
     },
   )
+
+  // Плейтест: удар назад с полосы выхода в полную силу уносил мяч за трассу.
+  it.each([
+    [12, 0],
+    [18, 0],
+    [25, 0],
+    [25, 0.08],
+    [25, -0.08],
+  ])('удар назад %d м/с (наклон %d): мяч проходит петлю задом и остаётся на трассе', (speed, k) => {
+    const tw = makeCourseWorld(course)
+    tw.ball.setTranslation({ x: -1, y: 0.113, z: 5.5 }, true)
+    for (let i = 0; i < 5; i++) tw.step()
+    tw.ball.setLinvel({ x: k * speed, y: 0, z: -speed }, true)
+    let maxY = 0
+    for (let i = 0; i < 900; i++) {
+      tw.step()
+      maxY = Math.max(maxY, tw.ball.translation().y)
+      if (tw.ball.translation().y < -1) break
+    }
+    const p = tw.ball.translation()
+    expect(p.y, `мяч в ${JSON.stringify(p)}`).toBeGreaterThan(0)
+    expect(maxY).toBeGreaterThan(3.7)
+  })
+
+  it('удар назад 6 м/с: скорости не хватает, мяч скатывается на полосу выхода', () => {
+    const tw = makeCourseWorld(course)
+    tw.ball.setTranslation({ x: -1, y: 0.113, z: 5.5 }, true)
+    for (let i = 0; i < 5; i++) tw.step()
+    tw.ball.setLinvel({ x: 0, y: 0, z: -6 }, true)
+    for (let i = 0; i < 900; i++) tw.step()
+    const p = tw.ball.translation()
+    expect(p.y).toBeGreaterThan(0)
+    expect(Math.abs(p.x + 1)).toBeLessThan(0.45)
+  })
 
   it.each([6, 8])('удар %d м/с: скорости не хватает, мяч скатывается назад', (speed) => {
     const { end, maxY } = shoot(course, speed)

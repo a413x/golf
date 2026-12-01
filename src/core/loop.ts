@@ -4,7 +4,9 @@
  * насквозь. Поэтому мяч, въехавший в петлю по полу, ведётся по окружности петли, а скорость меняется
  * по физике: гравитация вдоль дуги и сопротивление качению. Если в верхней части скорости не хватает,
  * чтобы мяч прижимался к полу (v² < −g·r·cos θ), мяч отпускается и падает сам; на выходе — отпускается
- * с оставшейся скоростью на соседнюю полосу.
+ * с оставшейся скоростью на соседнюю полосу. Петля проходится и задом наперёд: мяч, пущенный назад
+ * по полосе выхода, ведётся по окружности обратно и выезжает на полосу входа (без этого быстрый мяч
+ * на сетке проходил пол насквозь и улетал за трассу).
  *
  * Геометрия петли (снята с модели, координаты модели: вход в начале координат, дорожка вдоль +z):
  * окружность в плоскости yz с центром на высоте LOOP.centerY над z = 0, по ходу петли дорожка
@@ -22,7 +24,7 @@ export const LOOP = {
   /** Сдвиг дорожки по x за полный оборот: выход на соседней полосе. */
   shiftX: -1,
   /** Зона въезда: полуширина по x, от −zBack до +zFront по z, м. */
-  entry: { halfX: 0.3, zBack: 0.35, zFront: 0.08 },
+  entry: { halfX: 0.38, zBack: 0.35, zFront: 0.08, maxHop: 0.8 },
   /** Минимальная скорость въезда вдоль петли, м/с: медленный мяч просто катится по полу. */
   minSpeed: 2,
 } as const
@@ -38,6 +40,8 @@ export interface LoopRide {
   loop: PlacedLoop
   /** Угол по окружности от низа на входе, рад (0…2π). */
   theta: number
+  /** Направление: 1 — от входа к выходу (θ растёт), −1 — задом наперёд (θ убывает). */
+  dir: 1 | -1
   /** Скорость вдоль дуги, м/с. */
   speed: number
 }
@@ -67,8 +71,8 @@ function pose(loop: PlacedLoop, theta: number, ballRadius: number) {
 }
 
 /**
- * Въехал ли мяч в петлю: в зоне въезда у пола, движется вдоль петли быстрее LOOP.minSpeed.
- * Возвращает начальное состояние ведения или null.
+ * Въехал ли мяч в петлю: у пола в зоне входа, движется вдоль петли (+z) быстрее LOOP.minSpeed, —
+ * или в зоне выхода (полоса x = shiftX), движется назад (−z). Возвращает начальное состояние или null.
  */
 export function enterLoop(
   loops: readonly PlacedLoop[],
@@ -83,9 +87,21 @@ export function enterLoop(
     )
     const [, , vz] = rotateY([v.x, v.y, v.z], -loop.yaw)
     const e = LOOP.entry
-    if (Math.abs(lx) > e.halfX || lz < -e.zBack || lz > e.zFront) continue
-    if (ly > 0.063 + ballRadius + 0.05 || vz < LOOP.minSpeed) continue
-    return { loop, theta: 0, speed: Math.hypot(v.x, v.y, v.z) }
+    // Подпрыгнувший мяч (отскок от бортика на скорости) тоже ведётся: иначе он влетал в петлю
+    // по физике сетки и проваливался.
+    if (ly > 0.063 + ballRadius + LOOP.entry.maxHop) continue
+    const speed = Math.hypot(v.x, v.y, v.z)
+    // Вход: полоса x = 0, перед петлёй (z ≤ 0), движется вперёд.
+    if (Math.abs(lx) <= e.halfX && lz >= -e.zBack && lz <= e.zFront && vz >= LOOP.minSpeed)
+      return { loop, theta: 0, dir: 1, speed }
+    // Выход задом наперёд: полоса x = shiftX, за петлёй (z ≥ 0), движется назад.
+    if (
+      Math.abs(lx - LOOP.shiftX) <= e.halfX &&
+      lz <= e.zBack &&
+      lz >= -e.zFront &&
+      vz <= -LOOP.minSpeed
+    )
+      return { loop, theta: Math.PI * 2, dir: -1, speed }
   }
   return null
 }
@@ -102,34 +118,34 @@ export function rideLoop(
   ballRadius: number,
 ): LoopStep {
   const r = LOOP.floorRadius - ballRadius
-  const { theta } = ride
-  // Касательная составляющая гравитации тормозит подъём и разгоняет спуск.
-  let speed = ride.speed - gravity * Math.sin(theta) * dt - rollingDecel * dt
+  const { theta, dir } = ride
+  // Касательная составляющая гравитации тормозит подъём и разгоняет спуск (с учётом направления).
+  let speed = ride.speed - dir * gravity * Math.sin(theta) * dt - rollingDecel * dt
   // Держит ли пол: прижимающая сила v²/r + g·cos θ ≥ 0.
   if (speed <= 0 || speed * speed < -gravity * r * Math.cos(theta)) {
     const { position, tangent } = pose(ride.loop, theta, ballRadius)
-    const s = Math.max(speed, 0)
+    const s = Math.max(speed, 0) * dir
     return {
       kind: 'release',
       position,
       velocity: { x: tangent.x * s, y: tangent.y * s, z: tangent.z * s },
     }
   }
-  const next = theta + (speed * dt) / pose(ride.loop, theta, ballRadius).pathPerRad
-  if (next >= Math.PI * 2) {
-    const { position, tangent } = pose(ride.loop, Math.PI * 2, ballRadius)
-    speed = Math.max(speed, 0)
-    return {
-      kind: 'release',
-      position,
-      velocity: { x: tangent.x * speed, y: tangent.y * speed, z: tangent.z * speed },
-    }
+  const next = theta + (dir * speed * dt) / pose(ride.loop, theta, ballRadius).pathPerRad
+  const end = dir === 1 ? Math.PI * 2 : 0
+  if ((dir === 1 && next >= end) || (dir === -1 && next <= end)) {
+    // На выезде — ровно по центру полосы и строго вдоль неё: у касательной петли есть составляющая
+    // вбок (смещение на соседнюю полосу), с ней мяч уходил к бортику и мимо следующего въезда.
+    const { position } = pose(ride.loop, end, ballRadius)
+    const [ax, , az] = rotateY([0, 0, Math.max(speed, 0) * dir], ride.loop.yaw)
+    return { kind: 'release', position, velocity: { x: ax, y: 0, z: az } }
   }
   const { position, tangent } = pose(ride.loop, next, ballRadius)
+  const s = speed * dir
   return {
     kind: 'ride',
     ride: { ...ride, theta: next, speed },
     position,
-    velocity: { x: tangent.x * speed, y: tangent.y * speed, z: tangent.z * speed },
+    velocity: { x: tangent.x * s, y: tangent.y * s, z: tangent.z * s },
   }
 }

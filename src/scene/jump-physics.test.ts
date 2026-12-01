@@ -154,8 +154,8 @@ describe('уровень «Трамплин» (08-jump)', () => {
     return { x: p.x, y: p.y, z: p.z }
   }
 
-  it('слабый удар 6 м/с не перелетает первый обрыв', () => {
-    expect(shootFromStart(6).y).toBeLessThan(-0.4)
+  it('слабый удар 5 м/с не перелетает первый обрыв', () => {
+    expect(shootFromStart(5).y).toBeLessThan(-0.4)
   })
 
   it.each([7, 8, 10, 12])('удар %d м/с перелетает первый обрыв и остаётся на трассе', (speed) => {

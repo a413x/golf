@@ -26,6 +26,12 @@ const SKIN = 0.012
 const LOOKAHEAD = 1.5
 /** Запас мягкой CCD вне стенок, в шагах пути. */
 const SOFT_LOOKAHEAD = 1.2
+/**
+ * Предел запаса мягкой CCD, м. Большой запас (17 см на скорости) заранее находил контакт с рёбрами
+ * боксов-страховки под полом: на стыке прямой и лунки они подбрасывали приземлившийся мяч (плейтест,
+ * мяч улетал за трассу). Подъёмы горок ведёт followRisingFloor, большой запас не нужен.
+ */
+const SOFT_MAX = 0.03
 /** Зазор под мячом, начиная с которого он считается летящим, м. */
 const AIR_GAP = 0.01
 
@@ -98,7 +104,7 @@ export function createBallCcd(rapier: Rapier, radius: number): BallCcd {
       // Без стенки впереди — мягкая CCD: Rapier заранее видит подъём горки, и быстрый мяч не
       // проваливается в его начало (иначе решатель выбрасывал его вверх). У стенки мягкая CCD
       // выключена: она гасила отскок, там работает жёсткая.
-      const soft = need ? 0 : speed * dt * SOFT_LOOKAHEAD
+      const soft = need ? 0 : Math.min(speed * dt * SOFT_LOOKAHEAD, SOFT_MAX)
       if (body.softCcdPrediction() !== soft) body.setSoftCcdPrediction(soft)
       return need
     },
