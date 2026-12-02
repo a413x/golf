@@ -23,7 +23,7 @@ export function createLoopRider(
   return {
     step(body, dt) {
       if (loops.length === 0) return false
-      if (!ride) ride = enterLoop(loops, body.translation(), body.linvel(), ballRadius)
+      if (!ride) ride = enterLoop(loops, body.translation(), body.linvel(), ballRadius, dt)
       if (!ride) return false
       const next = rideLoop(ride, dt, gravity(), rollingDecel(), ballRadius)
       body.setTranslation(next.position, true)

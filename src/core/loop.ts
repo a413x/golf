@@ -73,13 +73,20 @@ function pose(loop: PlacedLoop, theta: number, ballRadius: number) {
 /**
  * Въехал ли мяч в петлю: у пола в зоне входа, движется вдоль петли (+z) быстрее LOOP.minSpeed, —
  * или в зоне выхода (полоса x = shiftX), движется назад (−z). Возвращает начальное состояние или null.
+ *
+ * Зона впереди продлена на путь мяча за шаг dt: мяч, развёрнутый в начале петли (бустер сразу
+ * за петлёй, пройденной задом), за один шаг проскакивал короткую зону въезда и ехал вверх по сетке
+ * петли — движок его там не держит, и мяч улетал за трассу. Проскочивший мяч ведётся с того места
+ * дуги, где он сейчас.
  */
 export function enterLoop(
   loops: readonly PlacedLoop[],
   p: XYZ,
   v: XYZ,
   ballRadius: number,
+  dt = 0,
 ): LoopRide | null {
+  const r = LOOP.floorRadius - ballRadius
   for (const loop of loops) {
     const [lx, ly, lz] = rotateY(
       [p.x - loop.origin[0], p.y - loop.origin[1], p.z - loop.origin[2]],
@@ -91,17 +98,18 @@ export function enterLoop(
     // по физике сетки и проваливался.
     if (ly > 0.063 + ballRadius + LOOP.entry.maxHop) continue
     const speed = Math.hypot(v.x, v.y, v.z)
+    const reach = Math.abs(vz) * dt * 1.5
     // Вход: полоса x = 0, перед петлёй (z ≤ 0), движется вперёд.
-    if (Math.abs(lx) <= e.halfX && lz >= -e.zBack && lz <= e.zFront && vz >= LOOP.minSpeed)
-      return { loop, theta: 0, dir: 1, speed }
+    if (Math.abs(lx) <= e.halfX && lz >= -e.zBack && lz <= e.zFront + reach && vz >= LOOP.minSpeed)
+      return { loop, theta: Math.max(lz, 0) / r, dir: 1, speed }
     // Выход задом наперёд: полоса x = shiftX, за петлёй (z ≥ 0), движется назад.
     if (
       Math.abs(lx - LOOP.shiftX) <= e.halfX &&
       lz <= e.zBack &&
-      lz >= -e.zFront &&
+      lz >= -e.zFront - reach &&
       vz <= -LOOP.minSpeed
     )
-      return { loop, theta: Math.PI * 2, dir: -1, speed }
+      return { loop, theta: Math.PI * 2 - Math.max(-lz, 0) / r, dir: -1, speed }
   }
   return null
 }

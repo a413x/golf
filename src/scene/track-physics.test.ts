@@ -173,7 +173,8 @@ describe('сплайн-дорожки', () => {
 /**
  * Уровни с петлями, сильные удары (плейтест). «Двойная петля» (15-double-loop): удар назад от лунки
  * пробивал бортик S-изгиба, а мяч, не дотянувший до верха петли, падал на перегородку между полосами
- * или сквозь пол изгиба; сорвавшись за верхом петли, мяч падал мимо её пола. «Петля» (11-loop): мяч после петли на ~26 м/с подлетал от бортика поворота
+ * или сквозь пол изгиба; сорвавшись за верхом петли, мяч падал мимо её пола; пройдя петлю задом,
+ * мяч разворачивался бустером, проскакивал зону въезда и улетал по сетке петли. «Петля» (11-loop): мяч после петли на ~26 м/с подлетал от бортика поворота
  * и улетал за трассу. Мяч должен остаться на трассе (или в лунке). Угол от −z: 0° — назад,
  * 180° — вперёд от старта.
  */
@@ -192,6 +193,9 @@ const HARD_SHOTS: [string, [number, number, number, number][]][] = [
       [-4, 8, 0, 15.5],
       [-3.9, 8.6, 8, 17],
       [-2, 4.3, 0, 9.5],
+      [-2, 4.3, 0, 14],
+      [-2, 4.3, 0, 20],
+      [-3.9, 8.6, 0, 20],
     ],
   ],
   [
@@ -204,6 +208,9 @@ const HARD_SHOTS: [string, [number, number, number, number][]][] = [
       [-1, 5.3, 0, 25],
       [-1.2, 5.8, 0, 11],
       [-1.2, 5.8, 8, 11],
+      // Петля задом, бустер сразу за ней разворачивает мяч обратно в петлю.
+      [-1, 5.3, 0, 16],
+      [-1, 5.3, 0, 25],
     ],
   ],
 ]
@@ -213,26 +220,30 @@ describe.each(HARD_SHOTS)('уровень %s: сильные удары', (id, c
   const course = buildCourse(level, TILE_CATALOG, R)
   const boosters = level.elements.filter((e): e is Booster => e.kind === 'booster')
 
-  function shot(x: number, z: number, deg: number, speed: number) {
+  function shot(x: number, z: number, deg: number, speed: number, hooksLast: boolean) {
     const state = boosters.map((b) => ({
       b,
       zone: boosterZone(b, course.tiles),
       dir: boosterDirection(b.dir),
       inside: false,
     }))
-    const tw = makeCourseWorld(course, ({ ball }) => {
-      for (const q of state) {
-        const p = ball.translation()
-        const was = q.inside
-        q.inside = inBoosterZone(q.zone, [p.x, p.y, p.z], R)
-        if (!q.inside) continue
-        const kick = was ? 0 : BOOSTER_KICK
-        const r = boostVelocity(ball.linvel(), ball.angvel(), q.dir, q.b.targetSpeed, R, kick)
-        if (!r.boosted) continue
-        ball.setLinvel(r.linvel, true)
-        ball.setAngvel(r.angvel, true)
-      }
-    })
+    const tw = makeCourseWorld(
+      course,
+      ({ ball }) => {
+        for (const q of state) {
+          const p = ball.translation()
+          const was = q.inside
+          q.inside = inBoosterZone(q.zone, [p.x, p.y, p.z], R)
+          if (!q.inside) continue
+          const kick = was ? 0 : BOOSTER_KICK
+          const r = boostVelocity(ball.linvel(), ball.angvel(), q.dir, q.b.targetSpeed, R, kick)
+          if (!r.boosted) continue
+          ball.setLinvel(r.linvel, true)
+          ball.setAngvel(r.angvel, true)
+        }
+      },
+      { hooksLast },
+    )
     tw.ball.setTranslation({ x, y: 0.113, z }, true)
     for (let i = 0; i < 5; i++) tw.step()
     const a = (deg * Math.PI) / 180
@@ -248,8 +259,14 @@ describe.each(HARD_SHOTS)('уровень %s: сильные удары', (id, c
   it.each(cases)(
     'удар из (%d, %d) под %d° на %d м/с: мяч остаётся на трассе',
     (x, z, deg, speed) => {
-      const p = shot(x, z, deg, speed)
-      expect(p.y, `мяч в ${JSON.stringify(p)}`).toBeGreaterThan(-0.5)
+      // Бустер до и после логики мяча: в игре порядок обработчиков шага не гарантирован.
+      for (const hooksLast of [false, true]) {
+        const p = shot(x, z, deg, speed, hooksLast)
+        expect(
+          p.y,
+          `бустер ${hooksLast ? 'после' : 'до'} мяча: ${JSON.stringify(p)}`,
+        ).toBeGreaterThan(-0.5)
+      }
     },
     30_000,
   )

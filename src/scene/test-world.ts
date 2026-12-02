@@ -75,7 +75,15 @@ export interface TestWorld {
 }
 
 /** beforeStep вызывается перед каждым шагом, как useBeforePhysicsStep элементов. */
-export function makeCourseWorld(course: Course, beforeStep?: (w: TestWorld) => void): TestWorld {
+/**
+ * hooksLast: beforeStep после логики мяча (петля, CCD) — в игре порядок обработчиков шага
+ * (бустеры и мяч) не гарантирован, тесты проверяют оба.
+ */
+export function makeCourseWorld(
+  course: Course,
+  beforeStep?: (w: TestWorld) => void,
+  { hooksLast = false } = {},
+): TestWorld {
   const world = new RAPIER.World({ x: 0, y: -C.world.gravity, z: 0 })
   world.timestep = DT
   const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed())
@@ -120,10 +128,11 @@ export function makeCourseWorld(course: Course, beforeStep?: (w: TestWorld) => v
     world,
     ball,
     step() {
-      beforeStep?.(tw)
+      if (!hooksLast) beforeStep?.(tw)
       // Как Ball.tsx: в петле мяч ведётся по её окружности, остальное в этом шаге не нужно.
       if (rider.step(ball, DT)) {
         ccd.update(world, ball, DT)
+        if (hooksLast) beforeStep?.(tw)
         world.step()
         return
       }
@@ -143,6 +152,7 @@ export function makeCourseWorld(course: Course, beforeStep?: (w: TestWorld) => v
           ball.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true)
         }
       }
+      if (hooksLast) beforeStep?.(tw)
       hop.before(world, ball)
       world.step()
       hop.after(ball)
