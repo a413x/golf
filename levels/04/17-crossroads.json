@@ -2,24 +2,54 @@
   "version": 1,
   "id": "17-crossroads",
   "name": "Перекрёсток",
-  "par": 3,
-  "strokeLimit": 8,
+  "par": 6,
+  "strokeLimit": 12,
   "start": { "cell": [0, 0] },
   "tiles": [
-    { "type": "end", "cell": [0, 0], "rot": 180 },
-    { "type": "straight", "cell": [0, 1], "rot": 0 },
-    { "type": "split-t", "cell": [0, 2], "rot": 0 },
-    { "type": "end", "cell": [-1, 2], "rot": 270 },
-    { "type": "narrow-block", "cell": [1, 2], "rot": 90 },
-    { "type": "tunnel-narrow", "cell": [2, 2], "rot": 90 },
-    { "type": "hole-round", "cell": [3, 2], "rot": 90 }
+    { "type": "end", "cell": [0, 0], "rot": 270 },
+    { "type": "straight", "cell": [1, 0], "rot": 90 },
+    { "type": "tunnel-double", "cell": [2, 0], "rot": 90 },
+    { "type": "straight", "cell": [3, 0], "rot": 90 },
+    { "type": "straight", "cell": [4, 0], "rot": 90 },
+    { "type": "straight", "cell": [5, 0], "rot": 90 },
+    { "type": "tunnel-double", "cell": [6, 0], "rot": 90 },
+    { "type": "straight", "cell": [7, 0], "rot": 90 },
+    { "type": "corner", "cell": [8, 0], "rot": 90 },
+    { "type": "bump-down-walls", "cell": [8, 1], "rot": 0 },
+    { "type": "straight", "cell": [8, 2], "rot": 0 },
+    { "type": "hill-round", "cell": [8, 3], "rot": 0 },
+    { "type": "corner", "cell": [8, 4], "rot": 0 },
+    { "type": "straight", "cell": [7, 4], "rot": 90 },
+    { "type": "tunnel-double", "cell": [6, 4], "rot": 90 },
+    { "type": "straight", "cell": [5, 4], "rot": 90 },
+    { "type": "straight", "cell": [4, 4], "rot": 90 },
+    { "type": "bump-down-walls", "cell": [3, 4], "rot": 90 },
+    { "type": "corner", "cell": [2, 4], "rot": 270 },
+    { "type": "obstacle-diamond", "cell": [2, 3], "rot": 0 },
+    { "type": "corner", "cell": [2, 2], "rot": 180 },
+    { "type": "straight", "cell": [3, 2], "rot": 90 },
+    { "type": "gap", "cell": [4, 2], "rot": 90 },
+    { "type": "hole-round", "cell": [5, 2], "rot": 90 }
   ],
   "elements": [
     {
       "kind": "obstacle",
       "model": "block",
-      "cell": [0, 1],
+      "cell": [4, 0],
       "motion": { "type": "rotate", "axis": "y", "period": 2.5 }
+    },
+    {
+      "kind": "obstacle",
+      "model": "windmill",
+      "cell": [8, 2],
+      "rot": 0,
+      "motion": { "type": "rotate", "axis": "z", "period": 3 }
+    },
+    {
+      "kind": "obstacle",
+      "model": "block",
+      "cell": [4, 4],
+      "motion": { "type": "rotate", "axis": "y", "period": 2, "phase": 0.5 }
     }
   ]
 }

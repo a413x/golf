@@ -2,17 +2,40 @@
   "version": 1,
   "id": "19-street-jump",
   "name": "Через улицу",
-  "par": 3,
-  "strokeLimit": 8,
+  "par": 4,
+  "strokeLimit": 9,
   "start": { "cell": [0, 0] },
   "tiles": [
     { "type": "end", "cell": [0, 0], "rot": 180 },
-    { "type": "straight", "cell": [0, 1], "rot": 0 },
-    { "type": "jump", "cell": [0, 2], "rot": 0 },
-    { "type": "straight", "cell": [0, 4], "rot": 0 },
-    { "type": "obstacle-diamond", "cell": [0, 5], "rot": 0 },
+    { "type": "narrow-round", "cell": [0, 1], "rot": 0 },
+    { "type": "straight", "cell": [0, 2], "rot": 0 },
+    { "type": "jump", "cell": [0, 3], "rot": 0 },
+    { "type": "straight", "cell": [0, 5], "rot": 0 },
     { "type": "straight", "cell": [0, 6], "rot": 0 },
-    { "type": "hole-round", "cell": [0, 7], "rot": 0 }
+    { "type": "narrow-block", "cell": [0, 7], "rot": 0 },
+    { "type": "end", "cell": [0, 8], "rot": 0 },
+    { "type": "end", "cell": [3, 8], "rot": 0 },
+    { "type": "straight", "cell": [3, 7], "rot": 0 },
+    { "type": "jump", "cell": [3, 6], "rot": 180 },
+    { "type": "straight", "cell": [3, 3], "rot": 0 },
+    { "type": "narrow-square", "cell": [3, 2], "rot": 0 },
+    { "type": "hole-round", "cell": [3, 1], "rot": 180 }
   ],
-  "elements": []
+  "elements": [
+    {
+      "kind": "obstacle",
+      "model": "block",
+      "cell": [0, 6],
+      "motion": { "type": "rotate", "axis": "y", "period": 2.5 }
+    },
+    { "kind": "booster", "cell": [3, 7], "dir": 180, "targetSpeed": 9 },
+    { "kind": "water", "from": [2, 1], "to": [2, 3] },
+    { "kind": "water", "from": [4, 1], "to": [4, 3] },
+    {
+      "kind": "teleport",
+      "id": "a",
+      "in": { "cell": [0, 8], "rot": 0 },
+      "out": { "cell": [3, 8], "rot": 180 }
+    }
+  ]
 }
