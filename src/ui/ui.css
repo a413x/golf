@@ -344,6 +344,45 @@
   gap: 0.3em;
 }
 
+/*
+ * Узкий или портретный экран (телефон, узкое окно): бренд над карточкой, всё по центру; флажок
+ * и заголовок уменьшаются вместе с шириной экрана, чтобы «Мини-гольф» помещался в одну строку.
+ */
+@media (max-width: 52em), (max-aspect-ratio: 1/1) {
+  .ui-menu {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    justify-items: center;
+    gap: 2em;
+    padding: 2em 5%;
+  }
+
+  .ui-menu__brand {
+    justify-self: center;
+    font-size: min(1em, 3vw);
+  }
+
+  .ui-menu__card {
+    justify-self: center;
+  }
+}
+
+/* Низкий экран (телефон лёжа): меньше отступов, бренд мельче. */
+@media (max-height: 30em) {
+  .ui-menu {
+    gap: 1em;
+    padding-block: 1em;
+  }
+
+  .ui-menu__brand {
+    font-size: min(0.8em, 3vw);
+  }
+
+  .ui-menu__card {
+    padding: 1.1em;
+  }
+}
+
 .ui-credits {
   display: grid;
   gap: 0.5em;

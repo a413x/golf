@@ -7,6 +7,8 @@ import {
   updatePhysicsConfig,
   type PhysicsConfig,
 } from '../core/physics-config'
+import { gameStore } from '../stores/game'
+import { holeOptions, jumpToHole, stepHole, stepSet } from './jump'
 
 type Range = { min: number; max: number; step: number }
 
@@ -100,6 +102,48 @@ function GroupControls<G extends keyof PhysicsConfig>({ group }: { group: G }) {
   return null
 }
 
+/**
+ * Быстрый переход между лунками (debug/jump.ts): список всех лунок и кнопки соседних. Клавиши:
+ * ] и [ — лунка, Shift+] и Shift+[ — уровень.
+ */
+function JumpControls() {
+  const [, set] = useControls(
+    'Переход',
+    () => {
+      const { setIndex, levelIndex } = gameStore.getState()
+      return {
+        лунка: {
+          options: holeOptions(),
+          value: `${setIndex}:${levelIndex}`,
+          onChange: (v: string, _path: string, ctx: { initial: boolean }) => {
+            if (ctx.initial) return
+            const [s, l] = v.split(':').map(Number)
+            // Список следует за игрой (клавиши, меню): переход только на другую лунку.
+            const g = gameStore.getState()
+            if (s === g.setIndex && l === g.levelIndex) return
+            jumpToHole(s!, l!)
+          },
+          transient: false,
+        },
+        '← лунка': button(() => stepHole(-1)),
+        'лунка → ]': button(() => stepHole(1)),
+        '← уровень': button(() => stepSet(-1)),
+        'уровень → ⇧]': button(() => stepSet(1)),
+      }
+    },
+    { collapsed: false },
+  )
+  useEffect(
+    () =>
+      gameStore.subscribe((g, prev) => {
+        if (g.setIndex !== prev.setIndex || g.levelIndex !== prev.levelIndex)
+          set({ лунка: `${g.setIndex}:${g.levelIndex}` })
+      }),
+    [set],
+  )
+  return null
+}
+
 interface DebugPanelProps {
   physicsDebug: boolean
   onPhysicsDebug: (value: boolean) => void
@@ -119,6 +163,7 @@ export default function DebugPanel({ physicsDebug, onPhysicsDebug }: DebugPanelP
         theme={{ sizes: { rootWidth: '360px', controlWidth: '150px' } }}
       />
       <Stats className="debug-stats" />
+      <JumpControls />
       {(Object.keys(LABELS) as (keyof PhysicsConfig)[]).map((g) => (
         <GroupControls key={g} group={g} />
       ))}

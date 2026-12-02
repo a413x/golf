@@ -5,6 +5,7 @@ import { buildCourse, floorHeightAt, isInCup, KILL_Y } from '../core/course'
 import type { Vec3 } from '../core/math'
 import { DEFAULT_PHYSICS_CONFIG } from '../core/physics-config'
 import { DEBUG_ENABLED, EXPOSE_API, PHYSICS_DEBUG_DEFAULT } from '../debug/flag'
+import { stepHole, stepSet } from '../debug/jump'
 import { events } from '../events'
 import { currentLevels, gameStore, levelSets, useGame } from '../stores/game'
 import { ThemeContext } from './theme'
@@ -91,12 +92,19 @@ function LevelReady({ token, onReady }: { token: string; onReady(token: string):
   return null
 }
 
-/** Отладочная клавиша R — начать лунку заново. */
+/**
+ * Отладочные клавиши: R — начать лунку заново; ] и [ — следующая и предыдущая лунка (через границу
+ * уровней), с Shift — следующий и предыдущий уровень (debug/jump.ts).
+ */
 function useDebugKeys() {
   useEffect(() => {
     if (!DEBUG_ENABLED) return
     const onKey = (e: KeyboardEvent) => {
+      // Не мешаем вводу в полях панели leva.
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       if (e.code === 'KeyR') gameStore.getState().restartHole()
+      else if (e.code === 'BracketRight') (e.shiftKey ? stepSet : stepHole)(1)
+      else if (e.code === 'BracketLeft') (e.shiftKey ? stepSet : stepHole)(-1)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
