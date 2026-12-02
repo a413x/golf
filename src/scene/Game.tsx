@@ -191,6 +191,7 @@ export function Game() {
                 killY={KILL_Y}
                 floorAt={floorAt}
                 loops={course.loops}
+                rolls={course.rolls}
                 onStopped={onStopped}
                 onOut={onOut}
               />

@@ -711,6 +711,28 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
       ...polyWalls(SKEW_LARGE_OUTER, [1, 1]).map(asLaneWall),
     ],
   },
+  /**
+   * «Бочка»: дорожка делает полный оборот вокруг своей оси на 8 клетках вдоль +z. Четыре детали
+   * Kenney `spline-default-straight-skew-left-side` (четверть оборота на 4 м), каждая повёрнута на
+   * следующую четверть и сжата вдвое по длине. Мяч в бочке ведётся (core/roll.ts): ни пола, ни бортиков.
+   */
+  'barrel-roll': {
+    model: model('spline-default-straight-skew-left-side'),
+    colliders: [],
+    floor: 'none',
+    track: {
+      floor: [],
+      walls: [],
+      footprint: Array.from({ length: 8 }, (_, i) => [0, i] as const),
+    },
+    roll: { length: 8, turns: 1 },
+    pieces: [0, 1, 2, 3].map((i) => ({
+      model: model('spline-default-straight-skew-left-side'),
+      z: 2 * i,
+      rollDeg: -90 * i,
+      scaleZ: 0.5,
+    })),
+  },
   /** Замок: две башни поперёк дорожки и проезд шириной 0,25 м под аркой. */
   castle: {
     seeThrough: CASTLE_SEE_THROUGH,

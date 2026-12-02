@@ -122,6 +122,7 @@ export function makeCourseWorld(
     R,
     () => C.world.gravity,
     () => C.ball.rollingDecel,
+    course.rolls,
   )
   const down = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 })
   const tw: TestWorld = {

@@ -23,6 +23,7 @@ import { createBallCcd } from './ball-ccd'
 import { createWallHopGuard } from './wall-hop'
 import { createLoopRider } from './loop-rider'
 import type { PlacedLoop } from '../core/loop'
+import type { PlacedRoll } from '../core/roll'
 import { usePhysicsConfig } from './usePhysicsConfig'
 
 interface BallProps {
@@ -34,6 +35,8 @@ interface BallProps {
   floorAt: (x: number, z: number) => number | null
   /** Петли трассы: в них мяч ведётся по окружности (core/loop.ts). */
   loops: readonly PlacedLoop[]
+  /** Бочки трассы (core/roll.ts). */
+  rolls: readonly PlacedRoll[]
   /** Мяч остановился после удара. steps — сколько шагов физики он катился. */
   onStopped: (position: Vec3, steps: number) => void
   /** Мяч упал ниже killY. */
@@ -42,7 +45,7 @@ interface BallProps {
 
 const ZERO = { x: 0, y: 0, z: 0 }
 
-export function Ball({ handle, start, killY, floorAt, loops, onStopped, onOut }: BallProps) {
+export function Ball({ handle, start, killY, floorAt, loops, rolls, onStopped, onOut }: BallProps) {
   const config = usePhysicsConfig()
   const { rapier, world } = useRapier()
   const detector = useMemo(() => new StopDetector(), [])
@@ -68,8 +71,9 @@ export function Ball({ handle, start, killY, floorAt, loops, onStopped, onOut }:
         config.ball.radius,
         () => getPhysicsConfig().world.gravity,
         () => getPhysicsConfig().ball.rollingDecel,
+        rolls,
       ),
-    [loops, config.ball.radius],
+    [loops, rolls, config.ball.radius],
   )
 
   useBeforePhysicsStep(() => {

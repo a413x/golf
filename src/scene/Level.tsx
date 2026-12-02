@@ -163,11 +163,14 @@ function TrackColliders({ course }: { course: Course }) {
         {...surface('green')}
         collisionGroups={FLOOR_COLLISION_GROUPS}
       />
-      <TrimeshCollider
-        args={walls as never}
-        {...surface('wall')}
-        collisionGroups={collisionGroupsFor('wall')}
-      />
+      {/* Сетка бортиков есть только у петли; пустая сетка роняет Rapier. */}
+      {course.trackWalls.length > 0 && (
+        <TrimeshCollider
+          args={walls as never}
+          {...surface('wall')}
+          collisionGroups={collisionGroupsFor('wall')}
+        />
+      )}
     </>
   )
 }
@@ -177,12 +180,25 @@ function Tile({ tile, ball }: { tile: PlacedTile; ball: BallHandle }) {
   const materials = useSeeThrough(tile, def.seeThrough, ball)
   return (
     <group position={[...tile.position]} rotation-y={tile.yaw}>
-      <Model
-        path={def.model}
-        materials={materials}
-        fadePart={def.fadePart}
-        rawGeometry={Boolean(def.track)}
-      />
+      {def.pieces ? (
+        def.pieces.map((p, i) => (
+          <group
+            key={i}
+            position={[0, 0, p.z]}
+            rotation-z={(p.rollDeg * Math.PI) / 180}
+            scale={[1, 1, p.scaleZ]}
+          >
+            <Model path={p.model} rawGeometry />
+          </group>
+        ))
+      ) : (
+        <Model
+          path={def.model}
+          materials={materials}
+          fadePart={def.fadePart}
+          rawGeometry={Boolean(def.track)}
+        />
+      )}
       {def.decor && <Decor decor={def.decor} />}
       {tile.colliders.map((c, i) => (
         <Collider key={i} def={c} />

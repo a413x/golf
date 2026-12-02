@@ -8,16 +8,11 @@
   "tiles": [
     { "type": "end", "cell": [0, 0], "rot": 180 },
     { "type": "spline-straight", "cell": [0, 1], "rot": 0 },
-    { "type": "straight", "cell": [0, 5], "rot": 0 },
-    { "type": "straight", "cell": [0, 6], "rot": 0 },
-    { "type": "loop", "cell": [0, 7], "rot": 0 },
-    { "type": "spline-curve", "cell": [-1, 7], "rot": 0 },
-    { "type": "spline-bump-up", "cell": [-3, 11], "rot": 0 },
-    { "type": "straight", "cell": [-3, 15], "rot": 0 },
-    { "type": "hole-round", "cell": [-3, 16], "rot": 0 }
+    { "type": "barrel-roll", "cell": [0, 5], "rot": 0 },
+    { "type": "straight", "cell": [0, 13], "rot": 0 },
+    { "type": "spline-curve", "cell": [0, 14], "rot": 0 },
+    { "type": "straight", "cell": [-2, 18], "rot": 0 },
+    { "type": "hole-round", "cell": [-2, 19], "rot": 0 }
   ],
-  "elements": [
-    { "kind": "booster", "cell": [0, 5], "dir": 0, "targetSpeed": 12 },
-    { "kind": "booster", "cell": [0, 6], "dir": 0, "targetSpeed": 13 }
-  ]
+  "elements": []
 }

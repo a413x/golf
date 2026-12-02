@@ -2,7 +2,7 @@
   "version": 1,
   "id": "24-caravan",
   "name": "Петля над обрывом",
-  "par": 3,
+  "par": 2,
   "strokeLimit": 8,
   "start": { "cell": [0, 0] },
   "tiles": [

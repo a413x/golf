@@ -6,6 +6,7 @@
  * вокруг вертикали, как rotation.y в three (против часовой стрелки при взгляде сверху).
  */
 import type { PlacedLoop } from './loop'
+import type { PlacedRoll } from './roll'
 import type { ColliderDef, TileDef } from './colliders'
 import type { Level } from './level-schema'
 import type { Cell, Rotation, Vec3 } from './math'
@@ -101,6 +102,16 @@ export interface CourseTileDef extends TileDef {
    * Только для отрисовки, коллайдеры — в colliders тайла.
    */
   decor?: { model: string; clip: { min: Vec3; max: Vec3 } }
+  /**
+   * «Бочка»: дорожка закручена вокруг своей оси (core/roll.ts) — длина вдоль +z, м, и число оборотов.
+   * Тайл — сплайн-деталь (`track`) без пола и бортиков: мяч в ней ведётся.
+   */
+  roll?: { length: number; turns: number }
+  /**
+   * Модель из нескольких деталей вместо `model`: каждая — модель Kenney со сдвигом по z, поворотом
+   * вокруг оси z (градусы) и масштабом по z. Только для отрисовки.
+   */
+  pieces?: readonly { model: string; z: number; rollDeg: number; scaleZ: number }[]
   /** Петля: мяч ведётся по её окружности (core/loop.ts). Только у тайла `loop`. */
   loop?: boolean
   track?: {
@@ -181,6 +192,8 @@ export interface Course {
   trackWalls: number[]
   /** Петли трассы: начало модели и поворот (core/loop.ts). */
   loops: PlacedLoop[]
+  /** Бочки трассы (core/roll.ts). */
+  rolls: PlacedRoll[]
   holes: PlacedHole[]
   /** Центр мяча на старте при радиусе ballRadius. */
   start: Vec3
@@ -484,6 +497,7 @@ export function buildCourse(
   const trackFloor: number[] = []
   const trackWalls: number[] = []
   const loops: PlacedLoop[] = []
+  const rolls: PlacedRoll[] = []
   /** Боксы-страховка вокруг проёмов тайлов `gap`. */
   const openingFloors: Box[] = []
   const occupied = new Set<string>()
@@ -538,6 +552,7 @@ export function buildCourse(
       // только петле: там мяч ведётся по окружности, а сетка держит отпущенный мяч.
       if (def.loop) toWorld(def.track.walls, trackWalls)
       if (def.loop) loops.push({ origin: position, yaw })
+      if (def.roll) rolls.push({ origin: position, yaw, ...def.roll })
     } else if (def.slope) {
       if (def.hole || def.floor === 'none') {
         throw new CourseError(`${level.id}: горка «${tile.type}» не может быть лункой или без пола`)
@@ -631,6 +646,7 @@ export function buildCourse(
     trackFloor,
     trackWalls,
     loops,
+    rolls,
     holes,
     start,
     cameraYaw,

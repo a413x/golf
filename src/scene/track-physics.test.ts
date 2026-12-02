@@ -271,3 +271,58 @@ describe.each(HARD_SHOTS)('уровень %s: сильные удары', (id, c
     30_000,
   )
 })
+
+/**
+ * «Бочка» (barrel-roll): дорожка делает оборот вокруг своей оси, мяч ведётся (core/roll.ts). Пола
+ * у неё нет: мяч, которого бочка не подхватила, провалился бы. Любой мяч, въехавший в неё, проходит
+ * насквозь — и вперёд, и задом наперёд, — а внутри держится у пола, который поворачивается.
+ */
+describe('бочка', () => {
+  const course = build('roll', [
+    t('end', 0, 0, 180),
+    t('straight', 0, 1),
+    t('barrel-roll', 0, 2),
+    t('straight', 0, 10),
+    t('straight', 0, 11),
+    t('end', 0, 12),
+  ])
+  const roll = course.rolls[0]!
+
+  it('занимает 8 клеток, начало — на краю клетки входа', () => {
+    expect(course.rolls).toHaveLength(1)
+    expect(roll.origin[2]).toBeCloseTo(1.5)
+    expect(course.tiles.find((x) => x.type === 'barrel-roll')!.covers).toHaveLength(8)
+  })
+
+  it.each([
+    [0.6, 2],
+    [0.6, 6],
+    [0.6, 15],
+    [0.6, 25],
+    [10.6, -3],
+    [10.6, -12],
+  ])('из z = %d со скоростью %d м/с: мяч проходит бочку и остаётся на трассе', (z0, vz) => {
+    const tw = makeCourseWorld(course)
+    tw.ball.setTranslation({ x: 0, y: 0.113, z: z0 }, true)
+    for (let i = 0; i < 5; i++) tw.step()
+    tw.ball.setLinvel({ x: 0, y: 0, z: vz }, true)
+    let through = false
+    let minY = Infinity
+    for (let i = 0; i < 900; i++) {
+      tw.step()
+      const p = tw.ball.translation()
+      const s = p.z - roll.origin[2]
+      if (s > 0.3 && s < roll.length - 0.3) {
+        minY = Math.min(minY, p.y)
+        // Центр мяча — на радиусе FLOOR_TOP + R от оси бочки.
+        expect(Math.abs(Math.hypot(p.x, p.y) - 0.113), JSON.stringify(p)).toBeLessThan(0.02)
+      }
+      if (vz > 0 ? p.z > roll.origin[2] + roll.length + 0.3 : p.z < roll.origin[2] - 0.3)
+        through = true
+    }
+    const p = tw.ball.translation()
+    expect(through, JSON.stringify(p)).toBe(true)
+    expect(minY, 'мяч не прошёл перевёрнутую часть').toBeLessThan(-0.1)
+    expect(p.y).toBeGreaterThan(0)
+  })
+})
