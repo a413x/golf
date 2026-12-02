@@ -1,6 +1,6 @@
 import { Environment } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
-import { Suspense, useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { NeutralToneMapping, Object3D, Vector3, type DirectionalLight } from 'three'
 import type { Course } from '../core/course'
 import { AdaptiveQuality } from './AdaptiveQuality'
@@ -94,6 +94,21 @@ function Sun({ bounds }: { bounds: Bounds }) {
 }
 
 /**
+ * Цвет фона и туман темы. Вне Suspense уровня: пока грузятся модели, атлас и HDR, виден цвет неба,
+ * а не пустой холст.
+ */
+export function SceneBackground({ theme }: { theme: LevelTheme }) {
+  useToneMapping()
+  const palette = skyPaletteFor(theme)
+  return (
+    <>
+      <color attach="background" args={[palette.horizon]} />
+      <fog attach="fog" args={[palette.horizon, FOG_NEAR, FOG_FAR]} />
+    </>
+  )
+}
+
+/**
  * Свет, небо и фон сцены (architecture §9). Отдельный файл, чтобы визуал менялся
  * независимо от игровой логики.
  *
@@ -104,7 +119,6 @@ function Sun({ bounds }: { bounds: Bounds }) {
  * - адаптивное качество по FPS.
  */
 export function SceneEnvironment({ course, theme }: { course: Course; theme: LevelTheme }) {
-  useToneMapping()
   const { bounds } = course
   const cx = (bounds.min[0] + bounds.max[0]) / 2
   const cz = (bounds.min[2] + bounds.max[2]) / 2
@@ -113,11 +127,8 @@ export function SceneEnvironment({ course, theme }: { course: Course; theme: Lev
 
   return (
     <>
-      <color attach="background" args={[palette.horizon]} />
-      <fog attach="fog" args={[palette.horizon, FOG_NEAR, FOG_FAR]} />
-      <Suspense fallback={<hemisphereLight args={[palette.sky, palette.ground, 1.2]} />}>
-        <Environment files={HDR_URL} environmentIntensity={0.4} />
-      </Suspense>
+      {/* Без своего Suspense: свет HDR появляется вместе с трассой, а не после неё. */}
+      <Environment files={HDR_URL} environmentIntensity={0.4} />
       <Sun bounds={bounds} />
       <SkyDome palette={palette} />
       {theme === 'city' ? (

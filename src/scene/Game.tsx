@@ -16,7 +16,7 @@ import { AimIndicator } from './input/AimIndicator'
 import { createAimState, useShotInput } from './input/useShotInput'
 import { Elements } from './elements/Elements'
 import type { ElementContext } from './elements/types'
-import { SceneEnvironment } from './Environment'
+import { SceneBackground, SceneEnvironment } from './Environment'
 import { Level } from './Level'
 import { Prewarm } from './Prewarm'
 import { TILE_CATALOG } from './tiles/catalog'
@@ -40,14 +40,21 @@ function Shooter({ ball }: { ball: BallHandle }) {
  * Реакция сцены на фазы: ставит мяч на старт при загрузке уровня, возвращает после аута,
  * держит мяч в лунке перед экраном результата (architecture §4).
  */
-function usePhaseDriver(ball: BallHandle, start: readonly [number, number, number]) {
+function usePhaseDriver(
+  ball: BallHandle,
+  start: readonly [number, number, number],
+  ready: boolean,
+) {
   const phase = useGame((s) => s.phase)
   const paused = useGame((s) => s.paused)
 
   useEffect(() => {
     const game = gameStore.getState()
     if (phase === 'loading') {
-      // Уровень уже смонтирован в этом рендере: ставим мяч и сообщаем store.
+      // Ждём, пока загрузятся модели, атлас темы и свет уровня (LevelReady): до этого видно
+      // только небо и «Загрузка», а не чёрная трасса.
+      if (!ready) return
+      // Уровень смонтирован: ставим мяч и сообщаем store.
       placeBall(ball, start)
       game.levelLoaded(start)
       return
@@ -64,7 +71,7 @@ function usePhaseDriver(ball: BallHandle, start: readonly [number, number, numbe
       const t = window.setTimeout(() => gameStore.getState().holeAnimationDone(), HOLED_DELAY_MS)
       return () => window.clearTimeout(t)
     }
-  }, [phase, paused, ball, start])
+  }, [phase, paused, ball, start, ready])
 }
 
 /** Часы уровня: шаги физики с загрузки лунки (F-34). Внутри <Physics>, на паузе не идут. */
@@ -72,6 +79,15 @@ function LevelClock({ clock }: { clock: { current: number } }) {
   useBeforePhysicsStep((world) => {
     clock.current += world.timestep
   })
+  return null
+}
+
+/**
+ * Сигнал «уровень загружен»: стоит внутри Suspense уровня, поэтому эффект срабатывает, только когда
+ * всё в нём (модели, атлас темы, HDR, дома города) загружено и смонтировано.
+ */
+function LevelReady({ token, onReady }: { token: string; onReady(token: string): void }) {
+  useEffect(() => onReady(token), [token, onReady])
   return null
 }
 
@@ -124,12 +140,14 @@ export function Game() {
     return { center, radius }
   }, [course])
   const loads = useLoadCount()
+  const levelKey = `${level.id}:${theme}`
+  const [readyKey, setReadyKey] = useState<string | null>(null)
   const clock = useRef(0)
   // Часы уровня обнуляются при каждой загрузке лунки.
   useEffect(() => {
     clock.current = 0
   }, [loads])
-  usePhaseDriver(ball, course.start)
+  usePhaseDriver(ball, course.start, readyKey === levelKey)
   useDebugKeys()
   useEffect(() => {
     if (EXPOSE_API) Object.assign(window, { __golfBall: ball })
@@ -175,8 +193,10 @@ export function Game() {
         }}
       >
         <ThemeContext.Provider value={theme}>
-          <SceneEnvironment course={course} theme={theme} />
+          <SceneBackground theme={theme} />
+          {/* Одна граница загрузки на весь уровень: трасса, свет и окружение появляются вместе. */}
           <Suspense fallback={null}>
+            <SceneEnvironment course={course} theme={theme} />
             {/* Фиксированный шаг 1/60 с аккумулятором: физика не зависит от частоты кадров (N-11). */}
             <Physics
               timeStep={1 / 60}
@@ -195,12 +215,14 @@ export function Game() {
                 floorAt={floorAt}
                 loops={course.loops}
                 barrels={course.barrels}
+                ceilings={course.ceilings}
                 onStopped={onStopped}
                 onOut={onOut}
               />
             </Physics>
             {/* Внутри Suspense: прогрев после загрузки моделей уровня. */}
             <Prewarm token={`${level.id}:${loads}`} />
+            <LevelReady token={levelKey} onReady={setReadyKey} />
           </Suspense>
           <Shooter ball={ball} />
           <FollowCamera key={loads} ball={ball} initialYaw={course.cameraYaw} overview={overview} />

@@ -8,7 +8,7 @@
  * Модели грузятся только на городских уровнях; пока грузятся, видны асфальт и кварталы.
  */
 import { useGLTF } from '@react-three/drei'
-import { Suspense, useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import {
   BoxGeometry,
   BufferGeometry,
@@ -213,11 +213,10 @@ export function CityScenery({
       <mesh geometry={ground}>
         <meshStandardMaterial vertexColors flatShading roughness={1} metalness={0} />
       </mesh>
-      <Suspense fallback={null}>
-        {[...placements].map(([name, matrices]) => (
-          <ModelInstances key={name} name={name} matrices={matrices} />
-        ))}
-      </Suspense>
+      {/* Без своего Suspense: дома грузятся вместе с уровнем, а не появляются после него. */}
+      {[...placements].map(([name, matrices]) => (
+        <ModelInstances key={name} name={name} matrices={matrices} />
+      ))}
     </group>
   )
 }

@@ -35,18 +35,16 @@ describe('этажи', () => {
     // `@0`: на земле, с высокими бортиками, без потолка.
     const ground = tileDefOf(TILE_CATALOG, 'skew-corner@0')!
     expect(ground.elevation ?? 0).toBe(0)
-    expect(ground.colliders.some((c) => c.material === 'green')).toBe(false)
+    expect(ground.lid).toBeUndefined()
     const def = tileDefOf(TILE_CATALOG, 'straight@2')!
     expect(def.elevation).toBeCloseTo(2 * LEVEL_STEP)
     for (const c of def.colliders) {
       if (c.shape === 'box' && c.material === 'wall')
         expect(c.position[1] + c.size[1] / 2).toBeCloseTo(LEVEL_WALL_TOP)
     }
-    // Потолок над дорожкой — ниже следующего этажа.
-    const lid = def.colliders.find((c) => c.material === 'green')!
-    expect(lid.position[1] + (lid.shape === 'box' ? lid.size[1] / 2 : 0)).toBeLessThan(
-      2 * LEVEL_STEP,
-    )
+    // Невидимый потолок над дорожкой — низко над полом, ниже следующего этажа.
+    expect(def.lid).toBeGreaterThan(0)
+    expect(def.lid).toBeLessThan(2 * LEVEL_STEP)
     expect(tileDefOf(TILE_CATALOG, 'straight@x')).toBeUndefined()
   })
 

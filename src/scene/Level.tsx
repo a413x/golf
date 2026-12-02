@@ -16,7 +16,7 @@ import {
   splitFadePart,
   type SeeThroughBox,
 } from './see-through'
-import { applyTheme, useLevelTheme } from './theme'
+import { applyTheme, useLevelTheme, useThemeReady } from './theme'
 import { buildObstacleObject } from './elements/obstacle-model'
 import { rotateY, tileDefOf } from '../core/course'
 import type { BallHandle } from './ball-handle'
@@ -242,6 +242,8 @@ function Tile({ tile, ball }: { tile: PlacedTile; ball: BallHandle }) {
  * Визуал и физика разделены: модели только рисуются, коллайдеры — примитивы.
  */
 export function Level({ course, ball }: { course: Course; ball: BallHandle }) {
+  // Атлас темы должен загрузиться до моделей: иначе трасса первые мгновения чёрная.
+  useThemeReady(useLevelTheme())
   return (
     <>
       <RigidBody type="fixed" colliders={false}>

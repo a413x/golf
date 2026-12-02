@@ -13,10 +13,16 @@ import { DEFAULT_PHYSICS_CONFIG as C } from '../core/physics-config'
 import { createWallHopGuard } from './wall-hop'
 import { createBallCcd } from './ball-ccd'
 import { constrainBarrel } from '../core/barrel'
+import { capCeiling, pullUnderCeiling } from '../core/ceiling'
 import { createLoopRider } from './loop-rider'
 import { collisionGroupsFor, FLOOR_COLLISION_GROUPS } from './collision-groups'
 
 export const DT = 1 / 60
+/** Потолок — поверхность газона; трение с мячом по правилу Min, отскок по Max (как у боксов). */
+const CEILING = {
+  restitution: C.surface.greenRestitution,
+  friction: Math.min(C.surface.greenFriction, C.ball.friction),
+}
 
 function withSurface(d: RAPIER.ColliderDesc, wall: boolean) {
   return d
@@ -148,6 +154,9 @@ export function makeCourseWorld(
         floorHeightAt(course, x, z, y),
       )
       if (up) ball.setLinvel(up, true)
+      // Как Ball.tsx: потолок держит мяч, поднимающийся под ним снизу.
+      const capped = capCeiling(course.ceilings, ball.translation(), ball.linvel(), R, DT, CEILING)
+      if (capped) ball.setLinvel(capped, true)
       ccd.update(world, ball, DT)
       down.origin = ball.translation()
       if (world.castRay(down, R + 0.02, true, undefined, undefined, undefined, ball)) {
@@ -161,8 +170,22 @@ export function makeCourseWorld(
       }
       if (hooksLast) beforeStep?.(tw)
       hop.before(world, ball)
+      const bp = ball.translation()
+      const before = { x: bp.x, y: bp.y, z: bp.z }
       world.step()
       hop.after(ball)
+      const pulled = pullUnderCeiling(
+        course.ceilings,
+        before,
+        ball.translation(),
+        ball.linvel(),
+        R,
+        CEILING,
+      )
+      if (pulled) {
+        ball.setTranslation(pulled.position, true)
+        ball.setLinvel(pulled.velocity, true)
+      }
     },
   }
   return tw

@@ -6,6 +6,7 @@
  * вокруг вертикали, как rotation.y в three (против часовой стрелки при взгляде сверху).
  */
 import type { PlacedBarrel } from './barrel'
+import type { PlacedCeiling } from './ceiling'
 import type { PlacedLoop } from './loop'
 import type { ColliderDef, TileDef } from './colliders'
 import type { Level } from './level-schema'
@@ -53,6 +54,11 @@ export interface CourseTileDef extends TileDef {
    * (приподнятые тайлы стоят на опорах). По умолчанию 0.
    */
   elevation?: number
+  /**
+   * Невидимый потолок над тайлом (core/ceiling.ts): высота его низа над основанием тайла, м.
+   * Держит только мяч, поднимающийся под ним снизу.
+   */
+  lid?: number
   /**
    * Горка: пол поднимается вдоль локальной z по профилю (точки по возрастанию z от −0,5 до 0,5,
    * подъём на краях — 0 и высота горки). Пол горки входит в общую сетку floorMesh,
@@ -194,6 +200,8 @@ export interface Course {
   trackWalls: number[]
   /** Бочки трассы (core/barrel.ts). */
   barrels: PlacedBarrel[]
+  /** Невидимые потолки над тайлами (core/ceiling.ts). */
+  ceilings: PlacedCeiling[]
   /** Петли трассы: начало модели и поворот (core/loop.ts). */
   loops: PlacedLoop[]
   holes: PlacedHole[]
@@ -516,22 +524,27 @@ export function tileDefOf(
   // На этаже бортики невидимо выше, как у приподнятых тайлов: мяч, слетевший с гребня горки,
   // иначе перелетал низкие бортики и падал с этажа.
   // И невидимый потолок над дорожкой (как у приподнятых тайлов): с гребня горки мяч на большой
-  // скорости взмывает, а бортики этажа держат только сбоку. Ниже следующего этажа — стопкам не мешает.
+  // скорости взмывает, а бортики этажа держат только сбоку. Потолок односторонний (core/ceiling.ts).
+  if (def.slope || def.track)
+    return { ...def, elevation: (def.elevation ?? 0) + level * LEVEL_STEP }
   const walled = def.colliders.some((c) => c.material === 'wall')
-  const colliders =
-    def.slope || def.track
-      ? def.colliders
-      : [...def.colliders.map(tallWall), ...(walled && level > 0 ? [LEVEL_LID] : [])]
-  return { ...def, colliders, elevation: (def.elevation ?? 0) + level * LEVEL_STEP }
+  return {
+    ...def,
+    colliders: def.colliders.map(tallWall),
+    elevation: (def.elevation ?? 0) + level * LEVEL_STEP,
+    ...(walled && level > 0 ? { lid: FLOOR_TOP + LID_GAP } : {}),
+  }
 }
 
-/** Потолок над тайлом на этаже: низ на 0,16 м над полом, толщина 0,3 м (как у приподнятых тайлов). */
-const LEVEL_LID: ColliderDef = {
-  shape: 'box',
-  size: [0.8, 0.3, 1],
-  position: [0, FLOOR_TOP + 0.16 + 0.15, 0],
-  material: 'green',
-}
+/**
+ * Низ невидимого потолка над полом приподнятых тайлов и тайлов этажей, м: мяч (диаметр 0,1)
+ * может чуть подскочить на гребне, но не улететь.
+ */
+export const LID_GAP = 0.16
+
+/** Полуразмеры потолка тайла в плане: между бортиками и на всю длину клетки. */
+const LID_HALF_X = 0.4
+const LID_HALF_Z = 0.5
 
 /** Верх бортиков тайлов на этаже, м над основанием тайла. */
 export const LEVEL_WALL_TOP = 0.8
@@ -577,6 +590,7 @@ export function buildCourse(
   const holes: PlacedHole[] = []
   const trackFloor: number[] = []
   const barrels: PlacedBarrel[] = []
+  const ceilings: PlacedCeiling[] = []
   const trackWalls: number[] = []
   const loops: PlacedLoop[] = []
   /** Боксы-страховка вокруг проёмов тайлов `gap`. */
@@ -624,6 +638,16 @@ export function buildCourse(
       covers,
     }
     tiles.push(placed)
+    if (def.lid !== undefined) {
+      ceilings.push({
+        x: position[0],
+        z: position[2],
+        yaw,
+        halfX: LID_HALF_X,
+        halfZ: LID_HALF_Z,
+        y: lift + def.lid,
+      })
+    }
 
     if (def.track) {
       placed.track = true
@@ -731,6 +755,7 @@ export function buildCourse(
     floorMesh: { vertices: mesh.vertices, indices: mesh.indices },
     trackFloor,
     barrels,
+    ceilings,
     trackWalls,
     loops,
     holes,

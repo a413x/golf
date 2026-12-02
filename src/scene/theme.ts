@@ -3,7 +3,7 @@
  * остальные темы — те же модели со своим атласом цветов (`colormap-<тема>.png`, делает
  * `scripts/gen-theme-colormaps.py`): город — светлый бетон и жёлтые бортики, Египет — песчаник.
  */
-import { createContext, useContext } from 'react'
+import { createContext, use, useContext } from 'react'
 import {
   SRGBColorSpace,
   TextureLoader,
@@ -24,19 +24,50 @@ type PaintedTheme = Exclude<LevelTheme, 'park'>
 const colormapUrl = (theme: PaintedTheme) =>
   `${import.meta.env.BASE_URL}models/kenney/Textures/colormap-${theme}.png`
 
-const maps = new Map<PaintedTheme, Texture>()
-/** Атлас темы: грузится один раз, настройки выборки — как у атласа из GLB. */
+/** Атлас темы и обещание его загрузки: пока картинки нет, модели с ним рисовались бы чёрными. */
+interface ThemeMap {
+  texture: Texture
+  loaded: Promise<void>
+  /** Настройки выборки уже взяты у атласа из GLB. */
+  configured: boolean
+}
+
+const maps = new Map<PaintedTheme, ThemeMap>()
+
+function loadThemeMap(theme: PaintedTheme): ThemeMap {
+  let entry = maps.get(theme)
+  if (!entry) {
+    let done!: () => void
+    const loaded = new Promise<void>((resolve) => (done = resolve))
+    // Ошибка загрузки не держит уровень: модели останутся без атласа темы.
+    const texture = new TextureLoader().load(colormapUrl(theme), done, undefined, done)
+    texture.colorSpace = SRGBColorSpace
+    entry = { texture, loaded, configured: false }
+    maps.set(theme, entry)
+  }
+  return entry
+}
+
+/**
+ * Ждёт атлас темы (Suspense): уровень показывается, только когда модели можно перекрасить.
+ * Вызывается в Level до отрисовки моделей.
+ */
+export function useThemeReady(theme: LevelTheme): void {
+  if (theme !== 'park') use(loadThemeMap(theme).loaded)
+}
+
+/** Атлас темы с настройками выборки, как у атласа из GLB. */
 function themeTexture(theme: PaintedTheme, like: Texture): Texture {
-  let map = maps.get(theme)
-  if (!map) {
-    map = new TextureLoader().load(colormapUrl(theme))
-    map.colorSpace = SRGBColorSpace
+  const entry = loadThemeMap(theme)
+  const map = entry.texture
+  if (!entry.configured) {
     map.flipY = like.flipY
     map.magFilter = like.magFilter
     map.minFilter = like.minFilter
     map.wrapS = like.wrapS
     map.wrapT = like.wrapT
-    maps.set(theme, map)
+    map.needsUpdate = map.image !== undefined && map.image !== null
+    entry.configured = true
   }
   return map
 }

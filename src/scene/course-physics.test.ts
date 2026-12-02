@@ -9,6 +9,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { Euler, Quaternion } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { followRisingFloor, rollingResistanceFactor } from '../core/ball-motion'
+import { capCeiling, pullUnderCeiling } from '../core/ceiling'
 import type { ColliderDef } from '../core/colliders'
 import {
   buildCourse,
@@ -29,6 +30,11 @@ import { collisionGroupsFor, FLOOR_COLLISION_GROUPS } from './collision-groups'
 import { TILE_CATALOG } from './tiles/catalog'
 
 const DT = 1 / 60
+/** Потолок — поверхность газона; трение с мячом по правилу Min, отскок по Max (как у боксов). */
+const CEILING = {
+  restitution: C.surface.greenRestitution,
+  friction: Math.min(C.surface.greenFriction, C.ball.friction),
+}
 const R = C.ball.radius
 /** Допустимый подъём мяча над полом при качении, м. */
 const MAX_LIFT = 0.003
@@ -101,15 +107,32 @@ function makeWorld(course: Course) {
   const ccd = createBallCcd(RAPIER, R)
   /**
    * Шаг как в игре: быстрый мяч ведём вдоль поднимающегося пола (followRisingFloor),
-   * CCD включается, только когда впереди бортик (ball-ccd.ts).
+   * CCD включается, только когда впереди бортик (ball-ccd.ts), потолки — формулой (core/ceiling.ts).
    */
   const step = () => {
     const up = followRisingFloor(ball.translation(), ball.linvel(), R, DT, (x, z) =>
       floorHeightAt(course, x, z),
     )
     if (up) ball.setLinvel(up, true)
+    // Как Ball.tsx: невидимые потолки (core/ceiling.ts).
+    const capped = capCeiling(course.ceilings, ball.translation(), ball.linvel(), R, DT, CEILING)
+    if (capped) ball.setLinvel(capped, true)
     ccd.update(world, ball, DT)
+    const bp = ball.translation()
+    const before = { x: bp.x, y: bp.y, z: bp.z }
     world.step()
+    const pulled = pullUnderCeiling(
+      course.ceilings,
+      before,
+      ball.translation(),
+      ball.linvel(),
+      R,
+      CEILING,
+    )
+    if (pulled) {
+      ball.setTranslation(pulled.position, true)
+      ball.setLinvel(pulled.velocity, true)
+    }
   }
   return { world, ball, step }
 }

@@ -26,9 +26,9 @@
     { "type": "end", "cell": [-5, 4], "rot": 180 },
     { "type": "skew-corner", "cell": [-5, 5], "rot": 270 },
     { "type": "straight", "cell": [-4, 5], "rot": 90 },
-    { "type": "straight", "cell": [-3, 5], "rot": 90 },
-    { "type": "straight", "cell": [-2, 5], "rot": 90 },
-    { "type": "tunnel-double", "cell": [-1, 5], "rot": 90 },
+    { "type": "jump", "cell": [-3, 5], "rot": 90 },
+    { "type": "gap", "cell": [-2, 5], "rot": 90 },
+    { "type": "straight", "cell": [-1, 5], "rot": 90 },
     { "type": "straight", "cell": [0, 5], "rot": 90 },
     { "type": "straight", "cell": [1, 5], "rot": 90 },
     { "type": "skew-corner", "cell": [2, 5], "rot": 90 },
@@ -101,6 +101,7 @@
       "in": { "cell": [2, 7], "rot": 0 },
       "out": { "cell": [3, 9], "rot": 0 }
     },
+    { "kind": "booster", "cell": [-4, 5], "dir": 90, "targetSpeed": 9 },
     { "kind": "booster", "cell": [3, 1], "dir": 0, "targetSpeed": 12 },
     { "kind": "booster", "cell": [3, 2], "dir": 0, "targetSpeed": 13 },
     {

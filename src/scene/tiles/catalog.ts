@@ -9,7 +9,13 @@
 import type { ColliderDef } from '../../core/colliders'
 import { DEFAULT_PHYSICS_CONFIG } from '../../core/physics-config'
 import { TRACK_MESHES } from './track-meshes'
-import { FLOOR_TOP, slopeRise, type CourseTileDef, type SlopePoint } from '../../core/course'
+import {
+  FLOOR_TOP,
+  LID_GAP,
+  slopeRise,
+  type CourseTileDef,
+  type SlopePoint,
+} from '../../core/course'
 
 const WALL_TOP = 0.3
 const WALL_T = 0.1
@@ -76,44 +82,29 @@ function tallWalls(defs: ColliderDef[], top: number): ColliderDef[] {
   })
 }
 
+export { LID_GAP }
 /**
- * Невидимый «потолок» над горкой и приподнятой площадкой. Мяч держит скорость на подъёме и на
- * большой скорости отрывается на выпуклом верху горки: без потолка сильный удар улетал за трассу.
- * Низ потолка на LID_GAP над полом: мяч (диаметр 0,1) может чуть подскочить на гребне, но не улететь.
- * Толстый, чтобы быстрый мяч не проскочил его за шаг; материал пола — не упругий.
- */
-export const LID_GAP = 0.16
-const LID_T = 0.3
-const LID_WIDTH = 0.8
-
-/**
+ * Невидимый «потолок» над горкой и приподнятой площадкой (поле `lid`, core/ceiling.ts). Мяч держит
+ * скорость на подъёме и на большой скорости отрывается на выпуклом верху горки: без потолка сильный
+ * удар улетал за трассу. Потолок держит только мяч, поднимающийся под ним снизу.
+ *
  * Потолок над горкой — ровный, на высоте потолка площадки (верх профиля + LID_GAP), а не вдоль
  * склона. На подъёме он так же ловит мяч, слетевший с гребня. Потолок вдоль склона на спуске
  * мешал: быстрый мяч честно взлетает с гребня, бился о потолок, терял скорость и «прилипал»
  * к склону (плейтест). Под ровным потолком мяч летит по своей траектории.
  */
-function rampLid(profile: readonly SlopePoint[]): ColliderDef {
-  return {
-    shape: 'box',
-    size: [LID_WIDTH, LID_T, 1],
-    position: [0, FLOOR_TOP + profileTop(profile) + LID_GAP + LID_T / 2, 0],
-    material: 'green',
-  }
-}
+const rampLid = (profile: readonly SlopePoint[]) => FLOOR_TOP + profileTop(profile) + LID_GAP
 
-/** Верх ровного потолка горки: бортики горки поднимаются до него, мяч под потолком не вылетит вбок. */
-const rampLidTop = (profile: readonly SlopePoint[]) =>
-  FLOOR_TOP + profileTop(profile) + LID_GAP + LID_T
+/** Толщина прежнего потолка-бокса: до неё поднимаются бортики горки. */
+const LID_T = 0.3
+
+/** Верх бортиков горки: мяч под потолком не вылетит вбок. */
+const rampLidTop = (profile: readonly SlopePoint[]) => rampLid(profile) + LID_T
 
 const profileTop = (profile: readonly SlopePoint[]) => profile[profile.length - 1]![1]
 
 /** Потолок над ровным приподнятым тайлом. */
-const flatLid = (): ColliderDef => ({
-  shape: 'box',
-  size: [LID_WIDTH, LID_T, 1],
-  position: [0, FLOOR_TOP + LID_GAP + LID_T / 2, 0],
-  material: 'green',
-})
+const FLAT_LID = FLOOR_TOP + LID_GAP
 
 const model = (name: string) => `models/kenney/${name}.glb`
 const HOLE_CENTER = { position: [0, FLOOR_TOP, 0] as const }
@@ -545,7 +536,8 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   /** Горка: подъём на RAISED вдоль +z, дальше — приподнятые тайлы. Вниз — rot 180. */
   ramp: {
     model: model('ramp'),
-    colliders: [...slopeWalls(RAMP_PROFILE), rampLid(RAMP_PROFILE)],
+    colliders: slopeWalls(RAMP_PROFILE),
+    lid: rampLid(RAMP_PROFILE),
     slope: RAMP_PROFILE,
   },
   /** Трамплин: клин посередине клетки, взлёт в сторону +z. */
@@ -753,23 +745,27 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   // Приподнятые тайлы: обычная модель Kenney на высоте RAISED, без опор (плейтест 2026-11-30).
   'straight-raised': {
     model: model('straight'),
-    colliders: [...tallWalls([wallX(-1), wallX(1)], RAISED_WALL_TOP), flatLid()],
+    colliders: tallWalls([wallX(-1), wallX(1)], RAISED_WALL_TOP),
+    lid: FLAT_LID,
     elevation: RAISED,
   },
   'corner-raised': {
     model: model('corner'),
-    colliders: [...tallWalls([wallX(1), wallZ(1)], RAISED_WALL_TOP), flatLid()],
+    colliders: tallWalls([wallX(1), wallZ(1)], RAISED_WALL_TOP),
+    lid: FLAT_LID,
     elevation: RAISED,
   },
   /** Приподнятые тайлы без бортиков (Kenney `open`, `hole-open`): с них мяч может упасть. */
   'open-raised': {
     model: model('open'),
-    colliders: [flatLid()],
+    colliders: [],
+    lid: FLAT_LID,
     elevation: RAISED,
   },
   'hole-open-raised': {
     model: model('hole-open'),
-    colliders: [flatLid()],
+    colliders: [],
+    lid: FLAT_LID,
     hole: HOLE_CENTER,
     elevation: RAISED,
   },
@@ -778,8 +774,8 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
     partialFloor: true,
     colliders: [
       ...tallWalls([wallX(-1, -0.5, 0), wallX(1, -0.5, 0), ...roundEnd()], RAISED_WALL_TOP),
-      flatLid(),
     ],
+    lid: FLAT_LID,
     hole: HOLE_CENTER,
     elevation: RAISED,
   },
