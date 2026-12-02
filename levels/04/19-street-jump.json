@@ -2,7 +2,7 @@
   "version": 1,
   "id": "19-street-jump",
   "name": "Через улицу",
-  "par": 4,
+  "par": 2,
   "strokeLimit": 9,
   "start": { "cell": [0, 0] },
   "tiles": [
