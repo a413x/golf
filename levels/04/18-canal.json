@@ -7,15 +7,15 @@
   "start": { "cell": [0, 0] },
   "tiles": [
     { "type": "end", "cell": [0, 0], "rot": 180 },
-    { "type": "open", "cell": [0, 1], "rot": 0 },
+    { "type": "bump-down-walls", "cell": [0, 1], "rot": 0 },
     { "type": "open", "cell": [0, 2], "rot": 0 },
-    { "type": "open", "cell": [1, 2], "rot": 0 },
+    { "type": "bump", "cell": [1, 2], "rot": 0 },
     { "type": "bump", "cell": [2, 2], "rot": 0 },
-    { "type": "open", "cell": [2, 3], "rot": 0 },
+    { "type": "bump-down-walls", "cell": [2, 3], "rot": 0 },
     { "type": "open", "cell": [2, 4], "rot": 0 },
-    { "type": "open", "cell": [1, 4], "rot": 0 },
+    { "type": "bump-down-walls", "cell": [1, 4], "rot": 90 },
     { "type": "bump", "cell": [0, 4], "rot": 0 },
-    { "type": "open", "cell": [0, 5], "rot": 0 },
+    { "type": "bump", "cell": [0, 5], "rot": 0 },
     { "type": "hole-open", "cell": [0, 6], "rot": 0 }
   ],
   "elements": [

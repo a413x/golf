@@ -12,29 +12,30 @@
     { "type": "jump", "cell": [0, 3], "rot": 0 },
     { "type": "straight", "cell": [0, 5], "rot": 0 },
     { "type": "straight", "cell": [0, 6], "rot": 0 },
-    { "type": "narrow-block", "cell": [0, 7], "rot": 0 },
-    { "type": "end", "cell": [0, 8], "rot": 0 },
+    { "type": "loop", "cell": [0, 7], "rot": 0 },
+    { "type": "narrow-block", "cell": [-1, 7], "rot": 0 },
+    { "type": "end", "cell": [-1, 8], "rot": 0 },
     { "type": "end", "cell": [3, 8], "rot": 0 },
     { "type": "straight", "cell": [3, 7], "rot": 0 },
     { "type": "jump", "cell": [3, 6], "rot": 180 },
+    { "type": "straight", "cell": [3, 4], "rot": 0 },
     { "type": "straight", "cell": [3, 3], "rot": 0 },
     { "type": "narrow-square", "cell": [3, 2], "rot": 0 },
     { "type": "hole-round", "cell": [3, 1], "rot": 180 }
   ],
   "elements": [
+    { "kind": "booster", "cell": [0, 5], "dir": 0, "targetSpeed": 12 },
+    { "kind": "booster", "cell": [0, 6], "dir": 0, "targetSpeed": 13 },
     {
       "kind": "obstacle",
       "model": "block",
-      "cell": [0, 6],
+      "cell": [3, 3],
       "motion": { "type": "rotate", "axis": "y", "period": 2.5 }
     },
-    { "kind": "booster", "cell": [3, 7], "dir": 180, "targetSpeed": 9 },
-    { "kind": "water", "from": [2, 1], "to": [2, 3] },
-    { "kind": "water", "from": [4, 1], "to": [4, 3] },
     {
       "kind": "teleport",
       "id": "a",
-      "in": { "cell": [0, 8], "rot": 0 },
+      "in": { "cell": [-1, 8], "rot": 0 },
       "out": { "cell": [3, 8], "rot": 180 }
     }
   ]

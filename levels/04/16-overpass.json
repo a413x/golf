@@ -9,7 +9,7 @@
     { "type": "end", "cell": [0, 0], "rot": 180 },
     { "type": "straight", "cell": [0, 1], "rot": 0 },
     { "type": "jump", "cell": [0, 2], "rot": 0 },
-    { "type": "straight", "cell": [0, 4], "rot": 0 },
+    { "type": "gap", "cell": [0, 4], "rot": 0 },
     { "type": "straight", "cell": [0, 5], "rot": 0 },
     { "type": "straight", "cell": [0, 6], "rot": 0 },
     { "type": "hill-square", "cell": [0, 7], "rot": 0 },
