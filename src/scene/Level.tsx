@@ -253,7 +253,7 @@ export function Level({ course, ball }: { course: Course; ball: BallHandle }) {
           <Collider key={`f${i}`} def={f} />
         ))}
         {course.tiles.map((t) => (
-          <Tile key={`${t.cell[0]},${t.cell[1]}`} tile={t} ball={ball} />
+          <Tile key={`${t.cell[0]},${t.cell[1]}@${t.level}`} tile={t} ball={ball} />
         ))}
         {course.holes.map((h, i) => (
           <group key={`h${i}`}>

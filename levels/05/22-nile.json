@@ -2,8 +2,9 @@
   "version": 1,
   "id": "22-nile",
   "name": "Нил",
-  "par": 2,
+  "par": 3,
   "strokeLimit": 8,
+  "camera": { "yaw": 180, "distance": 4 },
   "start": { "cell": [0, 0] },
   "tiles": [
     { "type": "end", "cell": [0, 0], "rot": 180 },
@@ -11,19 +12,53 @@
     { "type": "jump", "cell": [0, 2], "rot": 0 },
     { "type": "straight", "cell": [0, 4], "rot": 0 },
     { "type": "end", "cell": [0, 5], "rot": 0 },
-    { "type": "end", "cell": [3, 5], "rot": 0 },
-    { "type": "straight", "cell": [3, 4], "rot": 0 },
-    { "type": "straight", "cell": [3, 3], "rot": 0 },
-    { "type": "hole-round", "cell": [3, 2], "rot": 180 }
+    { "type": "end", "cell": [2, 0], "rot": 180 },
+    { "type": "straight", "cell": [2, 1], "rot": 0 },
+    { "type": "jump", "cell": [2, 2], "rot": 0 },
+    { "type": "gap", "cell": [2, 3], "rot": 0 },
+    { "type": "straight", "cell": [2, 4], "rot": 0 },
+    { "type": "end", "cell": [2, 5], "rot": 0 },
+    { "type": "end", "cell": [4, 0], "rot": 180 },
+    { "type": "straight", "cell": [4, 1], "rot": 0 },
+    { "type": "jump", "cell": [4, 2], "rot": 0 },
+    { "type": "straight", "cell": [4, 4], "rot": 0 },
+    { "type": "end", "cell": [4, 5], "rot": 0 },
+    { "type": "end", "cell": [6, 0], "rot": 180 },
+    { "type": "straight", "cell": [6, 1], "rot": 0 },
+    { "type": "jump", "cell": [6, 2], "rot": 0 },
+    { "type": "gap", "cell": [6, 3], "rot": 0 },
+    { "type": "straight", "cell": [6, 4], "rot": 0 },
+    { "type": "end", "cell": [6, 5], "rot": 0 },
+    { "type": "end", "cell": [8, 0], "rot": 180 },
+    { "type": "straight", "cell": [8, 1], "rot": 0 },
+    { "type": "jump", "cell": [8, 2], "rot": 0 },
+    { "type": "straight", "cell": [8, 4], "rot": 0 },
+    { "type": "hole-round", "cell": [8, 5], "rot": 0 }
   ],
   "elements": [
-    { "kind": "water", "from": [0, 3], "to": [0, 3] },
-    { "kind": "water", "from": [1, 0], "to": [2, 6] },
     {
       "kind": "teleport",
       "id": "a",
       "in": { "cell": [0, 5], "rot": 0 },
-      "out": { "cell": [3, 5], "rot": 180 }
+      "out": { "cell": [2, 0], "rot": 0 }
+    },
+    {
+      "kind": "teleport",
+      "id": "b",
+      "in": { "cell": [2, 5], "rot": 0 },
+      "out": { "cell": [4, 0], "rot": 0 }
+    },
+    {
+      "kind": "teleport",
+      "id": "c",
+      "in": { "cell": [4, 5], "rot": 0 },
+      "out": { "cell": [6, 0], "rot": 0 }
+    },
+    {
+      "kind": "teleport",
+      "id": "d",
+      "in": { "cell": [6, 5], "rot": 0 },
+      "out": { "cell": [8, 0], "rot": 0 }
     }
   ]
 }

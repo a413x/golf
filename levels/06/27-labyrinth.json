@@ -2,7 +2,7 @@
   "version": 1,
   "id": "27-labyrinth",
   "name": "Лабиринт",
-  "par": 4,
+  "par": 5,
   "strokeLimit": 9,
   "start": { "cell": [0, 0] },
   "tiles": [
