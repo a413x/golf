@@ -209,6 +209,8 @@ const asLaneWall = (c: ColliderDef): ColliderDef =>
 const INSERT_TOP = 0.8
 const INSERT_H = INSERT_TOP - FLOOR_TOP
 const INSERT_Y = FLOOR_TOP + INSERT_H / 2
+/** Шаг полосок заливки под скосом выступа по x, м. */
+const FILL_STEP = 0.02
 const asInsertWall = (c: ColliderDef): ColliderDef =>
   c.shape === 'box'
     ? {
@@ -230,17 +232,26 @@ function insert(pts: readonly (readonly [number, number])[], side: 1 | -1): Coll
   for (let i = 1; i < pts.length; i++) {
     const [xa, za] = pts[i - 1]!
     const [xb, zb] = pts[i]!
-    const z0 = Math.min(za, zb)
-    const z1 = Math.max(za, zb)
-    const x0 = Math.max(xa, xb)
-    const x1 = 0.45
-    if (z1 - z0 < 1e-3 || x1 - x0 < 1e-3) continue
-    fill.push({
-      shape: 'box',
-      size: [x1 - x0, INSERT_H, z1 - z0],
-      position: [side * ((x0 + x1) / 2), INSERT_Y, (z0 + z1) / 2],
-      material: 'wall',
-    })
+    // Под скосом — полосками по z: бокс полосы от дальней от дорожки точки скоса до бортика,
+    // щель между скосом и заливкой не больше полосы.
+    const n = Math.max(1, Math.ceil(Math.abs(xb - xa) / FILL_STEP))
+    for (let k = 0; k < n; k++) {
+      const t0 = k / n
+      const t1 = (k + 1) / n
+      const za0 = za + (zb - za) * t0
+      const za1 = za + (zb - za) * t1
+      const z0 = Math.min(za0, za1)
+      const z1 = Math.max(za0, za1)
+      const x0 = Math.max(xa + (xb - xa) * t0, xa + (xb - xa) * t1)
+      const x1 = 0.45
+      if (z1 - z0 < 1e-3 || x1 - x0 < 1e-3) continue
+      fill.push({
+        shape: 'box',
+        size: [x1 - x0, INSERT_H, z1 - z0],
+        position: [side * ((x0 + x1) / 2), INSERT_Y, (z0 + z1) / 2],
+        material: 'wall',
+      })
+    }
   }
   return [...face, ...fill]
 }
@@ -332,12 +343,16 @@ export const PIT_PROFILE: readonly SlopePoint[] = [
   [0.15, -0.0333],
   [0.3, 0],
 ]
-/** Выступы квадратного сужения narrow-square по стороне +x. */
+/**
+ * Выступы квадратного сужения narrow-square по стороне +x: ровная грань посередине и длинные скосы
+ * к бортику (контур верха модели). Раньше был прямоугольник без скосов: сквозь углы выступа мяч
+ * проходил (плейтест).
+ */
 const NARROW_SQUARE: readonly (readonly [number, number])[] = [
-  [0.4, -0.25],
+  [0.4, -0.5],
   [0.2, -0.25],
   [0.2, 0.25],
-  [0.4, 0.25],
+  [0.4, 0.5],
 ]
 /**
  * Большой скошенный поворот skew-large-corner (блок 2×2, локальные −1…1): лицевые стороны

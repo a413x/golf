@@ -92,12 +92,25 @@ describe('египетские тайлы на прямой', () => {
   const blocked: [string, number][] = [
     ['castle', 0.25],
     ['castle', -0.3],
-    ['narrow-square', 0.3],
     ['split-start', 0],
   ]
   it.each(blocked)('%s (x = %d): удар 20 м/с не проходит насквозь', (type, x) => {
     const { maxZ } = roll(lane(type), [x, 0.6], 0, 20)
     expect(maxZ).toBeLessThan(2.6)
+  })
+
+  // У narrow-square скосы к бортику: мяч у бортика скос уводит в проход, но внутрь выступа он не заходит.
+  it.each([0.3, -0.3])('narrow-square (x = %d): удар 20 м/с не проходит сквозь выступ', (x) => {
+    const c = lane('narrow-square')
+    const tw = makeCourseWorld(c)
+    tw.ball.setTranslation({ x, y: floorHeightAt(c, x, 0.6)! + R, z: 0.6 }, true)
+    for (let i = 0; i < 5; i++) tw.step()
+    tw.ball.setLinvel({ x: 0, y: 0, z: 20 }, true)
+    for (let i = 0; i < 360; i++) {
+      tw.step()
+      const p = tw.ball.translation()
+      if (Math.abs(p.z - 2) < 0.25) expect(Math.abs(p.x), JSON.stringify(p)).toBeLessThan(0.2)
+    }
   })
 })
 

@@ -167,4 +167,38 @@ describe('выступы сужений сплошные', () => {
         }
     },
   )
+
+  // Плейтест: у narrow-square были коллайдеры прямоугольником без скосов — медленный мяч, пущенный
+  // в скошенный угол выступа, проходил сквозь модель. Центр мяча не должен заходить за контур.
+  it('narrow-square: медленный мяч в скошенный угол выступа отскакивает', () => {
+    const course = lane('narrow-square')
+    /** Граница выступа по |x| при локальном z клетки: ровная грань 0,2 и скосы к бортику 0,4. */
+    const faceX = (z: number) => (Math.abs(z) <= 0.25 ? 0.2 : 0.2 + (Math.abs(z) - 0.25) * 0.8)
+    for (const [z0, sz] of [
+      [1.2, 1],
+      [2.8, -1],
+    ] as const)
+      for (const deg of [20, 35, 50, 65])
+        for (const speed of [1, 2, 4])
+          for (const sx of [1, -1]) {
+            const tw = makeCourseWorld(course)
+            tw.ball.setTranslation({ x: 0, y: floorHeightAt(course, 0, z0)! + R, z: z0 }, true)
+            for (let i = 0; i < 5; i++) tw.step()
+            const a = (deg * Math.PI) / 180
+            tw.ball.setLinvel(
+              { x: sx * Math.sin(a) * speed, y: 0, z: sz * Math.cos(a) * speed },
+              true,
+            )
+            for (let i = 0; i < 240; i++) {
+              tw.step()
+              const p = tw.ball.translation()
+              const z = p.z - 2
+              if (Math.abs(z) >= 0.5) continue
+              expect(
+                Math.abs(p.x),
+                `${speed} м/с под ${deg}° из z = ${z0}: ${JSON.stringify(p)}`,
+              ).toBeLessThan(faceX(z) - R + 0.02)
+            }
+          }
+  })
 })
