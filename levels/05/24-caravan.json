@@ -1,16 +1,29 @@
 {
   "version": 1,
   "id": "24-caravan",
-  "name": "Караван",
-  "par": 2,
-  "strokeLimit": 7,
-  "start": { "cell": [-2, 1] },
+  "name": "Петля над обрывом",
+  "par": 3,
+  "strokeLimit": 8,
+  "start": { "cell": [0, 0] },
   "tiles": [
-    { "type": "end", "cell": [-2, 1], "rot": 270 },
-    { "type": "straight", "cell": [-1, 1], "rot": 90 },
-    { "type": "round-large-corner", "cell": [0, 0], "rot": 0 },
-    { "type": "straight", "cell": [1, -1], "rot": 0 },
-    { "type": "hole-round", "cell": [1, -2], "rot": 180 }
+    { "type": "end", "cell": [0, 0], "rot": 180 },
+    { "type": "straight", "cell": [0, 1], "rot": 0 },
+    { "type": "straight", "cell": [0, 2], "rot": 0 },
+    { "type": "straight", "cell": [0, 3], "rot": 0 },
+    { "type": "loop", "cell": [0, 4], "rot": 0 },
+    { "type": "straight", "cell": [-1, 4], "rot": 0 },
+    { "type": "straight", "cell": [-1, 5], "rot": 0 },
+    { "type": "jump", "cell": [-1, 6], "rot": 0 },
+    { "type": "straight", "cell": [-1, 8], "rot": 0 },
+    { "type": "straight", "cell": [-1, 9], "rot": 0 },
+    { "type": "round-corner-a", "cell": [-1, 10], "rot": 0 },
+    { "type": "straight", "cell": [-2, 10], "rot": 90 },
+    { "type": "round-corner-a", "cell": [-3, 10], "rot": 180 },
+    { "type": "straight", "cell": [-3, 11], "rot": 0 },
+    { "type": "hole-round", "cell": [-3, 12], "rot": 0 }
   ],
-  "elements": []
+  "elements": [
+    { "kind": "booster", "cell": [0, 2], "dir": 0, "targetSpeed": 12 },
+    { "kind": "booster", "cell": [0, 3], "dir": 0, "targetSpeed": 13 }
+  ]
 }

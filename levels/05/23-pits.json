@@ -1,17 +1,27 @@
 {
   "version": 1,
   "id": "23-pits",
-  "name": "Ямы",
-  "par": 2,
-  "strokeLimit": 7,
+  "name": "Башни и ямы",
+  "par": 3,
+  "strokeLimit": 8,
   "start": { "cell": [0, 0] },
   "tiles": [
     { "type": "end", "cell": [0, 0], "rot": 180 },
     { "type": "bump-down-walls", "cell": [0, 1], "rot": 0 },
-    { "type": "narrow-square", "cell": [0, 2], "rot": 0 },
-    { "type": "bump-down-walls", "cell": [0, 3], "rot": 0 },
-    { "type": "straight", "cell": [0, 4], "rot": 0 },
-    { "type": "hole-round", "cell": [0, 5], "rot": 0 }
+    { "type": "narrow-round", "cell": [0, 2], "rot": 0 },
+    { "type": "straight", "cell": [0, 3], "rot": 0 },
+    { "type": "castle", "cell": [0, 4], "rot": 0 },
+    { "type": "narrow-square", "cell": [0, 5], "rot": 0 },
+    { "type": "bump-down-walls", "cell": [0, 6], "rot": 0 },
+    { "type": "narrow-block", "cell": [0, 7], "rot": 0 },
+    { "type": "hole-round", "cell": [0, 8], "rot": 0 }
   ],
-  "elements": []
+  "elements": [
+    {
+      "kind": "obstacle",
+      "model": "block",
+      "cell": [0, 3],
+      "motion": { "type": "rotate", "axis": "y", "period": 2.5 }
+    }
+  ]
 }

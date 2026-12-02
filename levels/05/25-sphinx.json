@@ -7,22 +7,17 @@
   "start": { "cell": [0, 0] },
   "tiles": [
     { "type": "end", "cell": [0, 0], "rot": 180 },
-    { "type": "straight", "cell": [0, 1], "rot": 0 },
-    { "type": "split-start", "cell": [0, 2], "rot": 0 },
-    { "type": "split", "cell": [0, 3], "rot": 0 },
-    { "type": "walls-to-open", "cell": [0, 4], "rot": 0 },
-    { "type": "open", "cell": [0, 5], "rot": 0 },
-    { "type": "hole-open", "cell": [0, 6], "rot": 0 }
+    { "type": "spline-straight", "cell": [0, 1], "rot": 0 },
+    { "type": "straight", "cell": [0, 5], "rot": 0 },
+    { "type": "straight", "cell": [0, 6], "rot": 0 },
+    { "type": "loop", "cell": [0, 7], "rot": 0 },
+    { "type": "spline-curve", "cell": [-1, 7], "rot": 0 },
+    { "type": "spline-bump-up", "cell": [-3, 11], "rot": 0 },
+    { "type": "straight", "cell": [-3, 15], "rot": 0 },
+    { "type": "hole-round", "cell": [-3, 16], "rot": 0 }
   ],
   "elements": [
-    {
-      "kind": "obstacle",
-      "model": "block",
-      "cell": [0, 1],
-      "motion": { "type": "rotate", "axis": "y", "period": 2.5 }
-    },
-    { "kind": "water", "from": [-1, 5], "to": [-1, 6] },
-    { "kind": "water", "from": [1, 5], "to": [1, 6] },
-    { "kind": "water", "from": [0, 7], "to": [0, 7] }
+    { "kind": "booster", "cell": [0, 5], "dir": 0, "targetSpeed": 12 },
+    { "kind": "booster", "cell": [0, 6], "dir": 0, "targetSpeed": 13 }
   ]
 }
