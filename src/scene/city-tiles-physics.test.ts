@@ -135,7 +135,8 @@ describe('выступы сужений сплошные', () => {
             for (let i = 0; i < 240; i++) {
               tw.step()
               const p = tw.ball.translation()
-              const inInsert = Math.abs(p.x) > 0.27 && Math.abs(p.z - 2) < 0.2 && p.y < 0.25
+              // Внутри — центр мяча ниже верха выступа (0,147): мяч, лежащий на выступе, не внутри.
+              const inInsert = Math.abs(p.x) > 0.27 && Math.abs(p.z - 2) < 0.2 && p.y < 0.147
               expect(inInsert, `${speed} м/с, вверх ${vy}, из x = ${x}: ${JSON.stringify(p)}`).toBe(
                 false,
               )

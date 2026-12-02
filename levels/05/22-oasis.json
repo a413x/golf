@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "id": "28-oasis",
+  "id": "22-oasis",
   "name": "Оазис",
   "par": 4,
   "strokeLimit": 9,
@@ -28,12 +28,10 @@
     { "type": "corner", "cell": [9, 10], "rot": 0 }
   ],
   "elements": [
-    {
-      "kind": "obstacle",
-      "model": "block",
-      "cell": [-1, 2],
-      "motion": { "type": "rotate", "axis": "y", "period": 2.5 }
-    },
+    { "kind": "water", "from": [-4, -1], "to": [2, -1] },
+    { "kind": "water", "from": [-4, 0], "to": [-4, 6] },
+    { "kind": "water", "from": [2, 0], "to": [2, 6] },
+    { "kind": "water", "from": [-3, 6], "to": [1, 6] },
     { "kind": "water", "from": [-3, 0], "to": [-1, 0] },
     { "kind": "water", "from": [1, 0], "to": [1, 0] },
     { "kind": "water", "from": [-3, 1], "to": [-1, 1] },
@@ -45,8 +43,6 @@
     { "kind": "water", "from": [-3, 4], "to": [-3, 4] },
     { "kind": "water", "from": [-1, 4], "to": [1, 4] },
     { "kind": "water", "from": [-3, 5], "to": [1, 5] },
-    { "kind": "water", "from": [3, 5], "to": [3, 8] },
-    { "kind": "water", "from": [5, 5], "to": [5, 8] },
     {
       "kind": "obstacle",
       "model": "windmill",

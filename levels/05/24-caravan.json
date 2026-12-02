@@ -16,14 +16,11 @@
     { "type": "jump", "cell": [-1, 6], "rot": 0 },
     { "type": "straight", "cell": [-1, 8], "rot": 0 },
     { "type": "straight", "cell": [-1, 9], "rot": 0 },
-    { "type": "round-corner-a", "cell": [-1, 10], "rot": 0 },
+    { "type": "obstacle-diamond", "cell": [-1, 10], "rot": 0 },
     { "type": "straight", "cell": [-2, 10], "rot": 90 },
     { "type": "round-corner-a", "cell": [-3, 10], "rot": 180 },
     { "type": "straight", "cell": [-3, 11], "rot": 0 },
     { "type": "hole-round", "cell": [-3, 12], "rot": 0 }
   ],
-  "elements": [
-    { "kind": "booster", "cell": [0, 2], "dir": 0, "targetSpeed": 12 },
-    { "kind": "booster", "cell": [0, 3], "dir": 0, "targetSpeed": 13 }
-  ]
+  "elements": []
 }

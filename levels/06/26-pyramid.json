@@ -2,7 +2,7 @@
   "version": 1,
   "id": "26-pyramid",
   "name": "Пирамида",
-  "par": 2,
+  "par": 1,
   "strokeLimit": 8,
   "start": { "cell": [0, 0] },
   "tiles": [
