@@ -7,6 +7,7 @@
  * Коллайдеры бортиков выше визуальных, чтобы сильный удар не перебросил мяч.
  */
 import type { ColliderDef } from '../../core/colliders'
+import { DEFAULT_PHYSICS_CONFIG } from '../../core/physics-config'
 import { TRACK_MESHES } from './track-meshes'
 import { FLOOR_TOP, slopeRise, type CourseTileDef, type SlopePoint } from '../../core/course'
 
@@ -711,28 +712,6 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
       ...polyWalls(SKEW_LARGE_OUTER, [1, 1]).map(asLaneWall),
     ],
   },
-  /**
-   * «Бочка»: дорожка делает полный оборот вокруг своей оси на 8 клетках вдоль +z. Четыре детали
-   * Kenney `spline-default-straight-skew-left-side` (четверть оборота на 4 м), каждая повёрнута на
-   * следующую четверть и сжата вдвое по длине. Мяч в бочке ведётся (core/roll.ts): ни пола, ни бортиков.
-   */
-  'barrel-roll': {
-    model: model('spline-default-straight-skew-left-side'),
-    colliders: [],
-    floor: 'none',
-    track: {
-      floor: [],
-      walls: [],
-      footprint: Array.from({ length: 8 }, (_, i) => [0, i] as const),
-    },
-    roll: { length: 8, turns: 1 },
-    pieces: [0, 1, 2, 3].map((i) => ({
-      model: model('spline-default-straight-skew-left-side'),
-      z: 2 * i,
-      rollDeg: -90 * i,
-      scaleZ: 0.5,
-    })),
-  },
   /** Замок: две башни поперёк дорожки и проезд шириной 0,25 м под аркой. */
   castle: {
     seeThrough: CASTLE_SEE_THROUGH,
@@ -882,6 +861,67 @@ for (const [type, mesh] of Object.entries(TRACK_MESHES)) {
     track: mesh,
     loop: type === 'loop',
   }
+}
+
+/**
+ * Ось «бочки» — на высоте центра мяча, лежащего на полу. Детали Kenney закручены вокруг линии
+ * основания дорожки: поворачивающийся пол тогда сам бил летящий мяч и сбивал его с дорожки. Вершины
+ * детали сдвигаются так, что закрутка идёт вокруг оси на этой высоте (rollVertex): мяч, летящий
+ * прямо, остаётся на оси, а дорожка поворачивается вокруг него.
+ */
+export const ROLL_AXIS_Y = FLOOR_TOP + DEFAULT_PHYSICS_CONFIG.ball.radius
+
+/**
+ * Вершина закрученной детали (сырые координаты модели, z от 0 до 4, четверть оборота) → координаты
+ * бочки: ось закрутки переносится на ROLL_AXIS_Y, деталь сжимается по z в scaleZ раз, поворачивается
+ * вокруг оси бочки на rollDeg и сдвигается на z.
+ */
+export function rollVertex(
+  x: number,
+  y: number,
+  z: number,
+  piece: { z: number; rollDeg: number; scaleZ: number },
+): [number, number, number] {
+  const h = ROLL_AXIS_Y
+  // Закрутка детали: нормаль пола (sin θ, cos θ), θ от 0 до 90° по длине. Сдвиг переносит ось
+  // поворота с линии основания на высоту h.
+  const t = (Math.PI / 2) * (z / 4)
+  const x1 = x - h * Math.sin(t)
+  const y1 = y + h - h * Math.cos(t) - h
+  const a = (piece.rollDeg * Math.PI) / 180
+  return [
+    x1 * Math.cos(a) - y1 * Math.sin(a),
+    x1 * Math.sin(a) + y1 * Math.cos(a) + h,
+    z * piece.scaleZ + piece.z,
+  ]
+}
+
+/**
+ * «Бочка»: дорожка делает полный оборот вокруг своей оси на ROLL_LENGTH клетках вдоль +z. Четыре детали
+ * Kenney `spline-default-straight-skew-left-side` (четверть оборота на 4 м), каждая повёрнута на
+ * следующую четверть и сжата по длине. Мяч в ней не ведётся:
+ * мяч катится по физике (пол и бортики — формулой, core/barrel.ts); на перевёрнутой части медленный
+ * мяч падает в открытую сторону дорожки. Отрисовка — детали Kenney с осью, перенесённой rollVertex.
+ */
+/** Длина бочки, м (клеток). */
+const ROLL_LENGTH = 6
+const ROLL_PIECES = [0, 1, 2, 3].map((i) => ({
+  model: model('spline-default-straight-skew-left-side'),
+  z: (ROLL_LENGTH / 4) * i,
+  rollDeg: -90 * i,
+  scaleZ: ROLL_LENGTH / 16,
+}))
+;(TILE_CATALOG as Record<string, CourseTileDef>)['barrel-roll'] = {
+  model: model('spline-default-straight-skew-left-side'),
+  colliders: [],
+  floor: 'none',
+  pieces: ROLL_PIECES,
+  track: {
+    floor: [],
+    walls: [],
+    footprint: Array.from({ length: ROLL_LENGTH }, (_, i) => [0, i] as const),
+  },
+  barrel: { length: ROLL_LENGTH, turns: 1, axisY: ROLL_AXIS_Y },
 }
 
 /** Все модели каталога: для предзагрузки. */

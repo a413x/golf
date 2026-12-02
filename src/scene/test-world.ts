@@ -12,6 +12,7 @@ import type { Vec3 } from '../core/math'
 import { DEFAULT_PHYSICS_CONFIG as C } from '../core/physics-config'
 import { createWallHopGuard } from './wall-hop'
 import { createBallCcd } from './ball-ccd'
+import { constrainBarrel } from '../core/barrel'
 import { createLoopRider } from './loop-rider'
 import { collisionGroupsFor, FLOOR_COLLISION_GROUPS } from './collision-groups'
 
@@ -122,7 +123,6 @@ export function makeCourseWorld(
     R,
     () => C.world.gravity,
     () => C.ball.rollingDecel,
-    course.rolls,
   )
   const down = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 })
   const tw: TestWorld = {
@@ -136,6 +136,12 @@ export function makeCourseWorld(
         if (hooksLast) beforeStep?.(tw)
         world.step()
         return
+      }
+      // Как Ball.tsx: столкновения с полом и бортиками бочек.
+      const fix = constrainBarrel(course.barrels, ball.translation(), ball.linvel(), R)
+      if (fix) {
+        ball.setTranslation(fix.position, true)
+        ball.setLinvel(fix.velocity, true)
       }
       // Как Ball.tsx: быстрый мяч ведём вдоль поднимающегося пола.
       const up = followRisingFloor(ball.translation(), ball.linvel(), R, DT, (x, z) =>

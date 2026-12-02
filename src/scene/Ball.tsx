@@ -22,8 +22,8 @@ import type { BallHandle } from './ball-handle'
 import { createBallCcd } from './ball-ccd'
 import { createWallHopGuard } from './wall-hop'
 import { createLoopRider } from './loop-rider'
+import { constrainBarrel, type PlacedBarrel } from '../core/barrel'
 import type { PlacedLoop } from '../core/loop'
-import type { PlacedRoll } from '../core/roll'
 import { usePhysicsConfig } from './usePhysicsConfig'
 
 interface BallProps {
@@ -35,8 +35,8 @@ interface BallProps {
   floorAt: (x: number, z: number) => number | null
   /** Петли трассы: в них мяч ведётся по окружности (core/loop.ts). */
   loops: readonly PlacedLoop[]
-  /** Бочки трассы (core/roll.ts). */
-  rolls: readonly PlacedRoll[]
+  /** Бочки трассы: пол и бортики формулой (core/barrel.ts). */
+  barrels: readonly PlacedBarrel[]
   /** Мяч остановился после удара. steps — сколько шагов физики он катился. */
   onStopped: (position: Vec3, steps: number) => void
   /** Мяч упал ниже killY. */
@@ -45,7 +45,16 @@ interface BallProps {
 
 const ZERO = { x: 0, y: 0, z: 0 }
 
-export function Ball({ handle, start, killY, floorAt, loops, rolls, onStopped, onOut }: BallProps) {
+export function Ball({
+  handle,
+  start,
+  killY,
+  floorAt,
+  loops,
+  barrels,
+  onStopped,
+  onOut,
+}: BallProps) {
   const config = usePhysicsConfig()
   const { rapier, world } = useRapier()
   const detector = useMemo(() => new StopDetector(), [])
@@ -71,9 +80,8 @@ export function Ball({ handle, start, killY, floorAt, loops, rolls, onStopped, o
         config.ball.radius,
         () => getPhysicsConfig().world.gravity,
         () => getPhysicsConfig().ball.rollingDecel,
-        rolls,
       ),
-    [loops, rolls, config.ball.radius],
+    [loops, config.ball.radius],
   )
 
   useBeforePhysicsStep(() => {
@@ -88,6 +96,12 @@ export function Ball({ handle, start, killY, floorAt, loops, rolls, onStopped, o
       const lv = body.linvel()
       prevVel.current = { x: lv.x, y: lv.y, z: lv.z }
       return
+    }
+    // Бочка: столкновения с её полом и бортиками (формулой) до шага физики.
+    const fix = constrainBarrel(barrels, body.translation(), body.linvel(), cfg.radius)
+    if (fix) {
+      body.setTranslation(fix.position, true)
+      body.setLinvel(fix.velocity, true)
     }
     const up = followRisingFloor(
       body.translation(),

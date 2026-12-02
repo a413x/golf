@@ -2,13 +2,13 @@ import { useGLTF } from '@react-three/drei'
 import { CuboidCollider, RigidBody, TrimeshCollider, useRapier } from '@react-three/rapier'
 import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
-import { Vector3, type Material } from 'three'
+import { BufferGeometry, Mesh, Vector3, type Material } from 'three'
 import type { ColliderDef, SurfaceMaterial } from '../core/colliders'
 import type { Course, CourseTileDef, PlacedTile } from '../core/course'
 import { collisionGroupsFor, FLOOR_COLLISION_GROUPS } from './collision-groups'
 import { usePhysicsConfig } from './usePhysicsConfig'
 import { HoleDecor } from './HoleDecor'
-import { ALL_MODELS, TILE_CATALOG } from './tiles/catalog'
+import { ALL_MODELS, rollVertex, TILE_CATALOG } from './tiles/catalog'
 import {
   fadeMaterials,
   insideBox,
@@ -60,6 +60,44 @@ function Model({
     return c
   }, [scene, theme, materials, fadePart, rawGeometry])
   return <primitive object={clone} />
+}
+
+/**
+ * Деталь бочки: вершины модели Kenney переносятся в координаты бочки (rollVertex) — с осью закрутки
+ * на высоте центра мяча, как у коллайдеров; нормали поворачиваются вместе с деталью.
+ */
+function RollPiece({ piece }: { piece: NonNullable<CourseTileDef['pieces']>[number] }) {
+  const { scene } = useGLTF(url(piece.model))
+  const theme = useLevelTheme()
+  const object = useMemo(() => {
+    const c = scene.clone(true)
+    const a = (piece.rollDeg * Math.PI) / 180
+    c.traverse((o) => {
+      if (o !== c) o.position.set(0, 0, 0)
+      o.castShadow = true
+      o.receiveShadow = true
+      if (!(o instanceof Mesh)) return
+      const g = (o.geometry as BufferGeometry).clone()
+      const pos = g.getAttribute('position')
+      for (let i = 0; i < pos.count; i++) {
+        const [x, y, z] = rollVertex(pos.getX(i), pos.getY(i), pos.getZ(i), piece)
+        pos.setXYZ(i, x, y, z)
+      }
+      const nrm = g.getAttribute('normal')
+      if (nrm) {
+        for (let i = 0; i < nrm.count; i++) {
+          const x = nrm.getX(i)
+          const y = nrm.getY(i)
+          nrm.setXY(i, x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a))
+        }
+      }
+      g.computeBoundingSphere()
+      o.geometry = g
+    })
+    applyTheme(c, theme)
+    return c
+  }, [scene, theme, piece])
+  return <primitive object={object} />
 }
 
 /** Дополнительная деталь тайла (`decor` в каталоге): вырезка из другой модели Kenney. */
@@ -155,15 +193,16 @@ function TrackColliders({ course }: { course: Course }) {
   ]
   const floor = useMemo(() => mesh(course.trackFloor), [course])
   const walls = useMemo(() => mesh(course.trackWalls), [course])
-  if (course.trackFloor.length === 0) return null
+  // Пустая сетка роняет Rapier: каждую создаём, только если в ней есть треугольники.
   return (
     <>
-      <TrimeshCollider
-        args={floor as never}
-        {...surface('green')}
-        collisionGroups={FLOOR_COLLISION_GROUPS}
-      />
-      {/* Сетка бортиков есть только у петли; пустая сетка роняет Rapier. */}
+      {course.trackFloor.length > 0 && (
+        <TrimeshCollider
+          args={floor as never}
+          {...surface('green')}
+          collisionGroups={FLOOR_COLLISION_GROUPS}
+        />
+      )}
       {course.trackWalls.length > 0 && (
         <TrimeshCollider
           args={walls as never}
@@ -181,16 +220,7 @@ function Tile({ tile, ball }: { tile: PlacedTile; ball: BallHandle }) {
   return (
     <group position={[...tile.position]} rotation-y={tile.yaw}>
       {def.pieces ? (
-        def.pieces.map((p, i) => (
-          <group
-            key={i}
-            position={[0, 0, p.z]}
-            rotation-z={(p.rollDeg * Math.PI) / 180}
-            scale={[1, 1, p.scaleZ]}
-          >
-            <Model path={p.model} rawGeometry />
-          </group>
-        ))
+        def.pieces.map((p, i) => <RollPiece key={i} piece={p} />)
       ) : (
         <Model
           path={def.model}

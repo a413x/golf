@@ -5,8 +5,8 @@
  * Координаты: клетка [x, z] → центр тайла (x·TILE_SIZE, 0, z·TILE_SIZE). Поворот тайла —
  * вокруг вертикали, как rotation.y в three (против часовой стрелки при взгляде сверху).
  */
+import type { PlacedBarrel } from './barrel'
 import type { PlacedLoop } from './loop'
-import type { PlacedRoll } from './roll'
 import type { ColliderDef, TileDef } from './colliders'
 import type { Level } from './level-schema'
 import type { Cell, Rotation, Vec3 } from './math'
@@ -103,10 +103,10 @@ export interface CourseTileDef extends TileDef {
    */
   decor?: { model: string; clip: { min: Vec3; max: Vec3 } }
   /**
-   * «Бочка»: дорожка закручена вокруг своей оси (core/roll.ts) — длина вдоль +z, м, и число оборотов.
-   * Тайл — сплайн-деталь (`track`) без пола и бортиков: мяч в ней ведётся.
+   * «Бочка»: дорожка закручена вокруг своей оси (core/barrel.ts) — длина вдоль +z, м, число оборотов,
+   * высота оси над основанием. Пол и бортики — формулой, мяч катится по физике.
    */
-  roll?: { length: number; turns: number }
+  barrel?: { length: number; turns: number; axisY: number }
   /**
    * Модель из нескольких деталей вместо `model`: каждая — модель Kenney со сдвигом по z, поворотом
    * вокруг оси z (градусы) и масштабом по z. Только для отрисовки.
@@ -190,10 +190,10 @@ export interface Course {
    */
   trackFloor: number[]
   trackWalls: number[]
+  /** Бочки трассы (core/barrel.ts). */
+  barrels: PlacedBarrel[]
   /** Петли трассы: начало модели и поворот (core/loop.ts). */
   loops: PlacedLoop[]
-  /** Бочки трассы (core/roll.ts). */
-  rolls: PlacedRoll[]
   holes: PlacedHole[]
   /** Центр мяча на старте при радиусе ballRadius. */
   start: Vec3
@@ -495,9 +495,9 @@ export function buildCourse(
   const floorCells = new Map<number, Cell[]>()
   const holes: PlacedHole[] = []
   const trackFloor: number[] = []
+  const barrels: PlacedBarrel[] = []
   const trackWalls: number[] = []
   const loops: PlacedLoop[] = []
-  const rolls: PlacedRoll[] = []
   /** Боксы-страховка вокруг проёмов тайлов `gap`. */
   const openingFloors: Box[] = []
   const occupied = new Set<string>()
@@ -548,11 +548,11 @@ export function buildCourse(
         }
       }
       toWorld(def.track.floor, trackFloor)
+      if (def.barrel) barrels.push({ origin: position, yaw, ...def.barrel })
       // Бортики сплайн-деталей — боксы в коллайдерах тайла (каталог); сетка бортиков модели нужна
       // только петле: там мяч ведётся по окружности, а сетка держит отпущенный мяч.
       if (def.loop) toWorld(def.track.walls, trackWalls)
       if (def.loop) loops.push({ origin: position, yaw })
-      if (def.roll) rolls.push({ origin: position, yaw, ...def.roll })
     } else if (def.slope) {
       if (def.hole || def.floor === 'none') {
         throw new CourseError(`${level.id}: горка «${tile.type}» не может быть лункой или без пола`)
@@ -644,9 +644,9 @@ export function buildCourse(
     ],
     floorMesh: { vertices: mesh.vertices, indices: mesh.indices },
     trackFloor,
+    barrels,
     trackWalls,
     loops,
-    rolls,
     holes,
     start,
     cameraYaw,

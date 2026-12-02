@@ -273,56 +273,59 @@ describe.each(HARD_SHOTS)('уровень %s: сильные удары', (id, c
 })
 
 /**
- * «Бочка» (barrel-roll): дорожка делает оборот вокруг своей оси, мяч ведётся (core/roll.ts). Пола
- * у неё нет: мяч, которого бочка не подхватила, провалился бы. Любой мяч, въехавший в неё, проходит
- * насквозь — и вперёд, и задом наперёд, — а внутри держится у пола, который поворачивается.
+ * «Бочка» (barrel-roll): дорожка делает оборот вокруг своей оси, пол и бортики — формулой
+ * (core/barrel.ts), мяч катится по физике. Медленный мяч падает с перевёрнутой части в открытую сторону
+ * дорожки, быстрый пролетает её, сохраняя траекторию (к оси не притягивается).
  */
 describe('бочка', () => {
-  const course = build('roll', [
+  const course = build('barrel', [
     t('end', 0, 0, 180),
     t('straight', 0, 1),
     t('barrel-roll', 0, 2),
+    t('straight', 0, 8),
+    t('straight', 0, 9),
     t('straight', 0, 10),
-    t('straight', 0, 11),
-    t('end', 0, 12),
+    t('end', 0, 11),
   ])
-  const roll = course.rolls[0]!
+  const barrel = course.barrels[0]!
+  const exitZ = barrel.origin[2] + barrel.length
 
-  it('занимает 8 клеток, начало — на краю клетки входа', () => {
-    expect(course.rolls).toHaveLength(1)
-    expect(roll.origin[2]).toBeCloseTo(1.5)
-    expect(course.tiles.find((x) => x.type === 'barrel-roll')!.covers).toHaveLength(8)
-  })
-
-  it.each([
-    [0.6, 2],
-    [0.6, 6],
-    [0.6, 15],
-    [0.6, 25],
-    [10.6, -3],
-    [10.6, -12],
-  ])('из z = %d со скоростью %d м/с: мяч проходит бочку и остаётся на трассе', (z0, vz) => {
+  function shot(x: number, speed: number) {
     const tw = makeCourseWorld(course)
-    tw.ball.setTranslation({ x: 0, y: 0.113, z: z0 }, true)
+    tw.ball.setTranslation({ x, y: 0.113, z: 0.6 }, true)
     for (let i = 0; i < 5; i++) tw.step()
-    tw.ball.setLinvel({ x: 0, y: 0, z: vz }, true)
-    let through = false
-    let minY = Infinity
-    for (let i = 0; i < 900; i++) {
+    tw.ball.setLinvel({ x: 0, y: 0, z: speed }, true)
+    for (let i = 0; i < 600; i++) {
       tw.step()
       const p = tw.ball.translation()
-      const s = p.z - roll.origin[2]
-      if (s > 0.3 && s < roll.length - 0.3) {
-        minY = Math.min(minY, p.y)
-        // Центр мяча — на радиусе FLOOR_TOP + R от оси бочки.
-        expect(Math.abs(Math.hypot(p.x, p.y) - 0.113), JSON.stringify(p)).toBeLessThan(0.02)
-      }
-      if (vz > 0 ? p.z > roll.origin[2] + roll.length + 0.3 : p.z < roll.origin[2] - 0.3)
-        through = true
+      if (p.z > exitZ + 0.2) return { through: p.y > 0, at: p }
+      if (p.y < -1) return { through: false, at: p }
     }
-    const p = tw.ball.translation()
-    expect(through, JSON.stringify(p)).toBe(true)
-    expect(minY, 'мяч не прошёл перевёрнутую часть').toBeLessThan(-0.1)
-    expect(p.y).toBeGreaterThan(0)
+    return { through: false, at: tw.ball.translation() }
+  }
+
+  it('занимает 6 клеток, ось — на высоте центра мяча', () => {
+    expect(course.tiles.find((x) => x.type === 'barrel-roll')!.covers).toHaveLength(6)
+    expect(barrel.axisY).toBeCloseTo(0.113)
+  })
+
+  it.each([3, 6, 8])('медленный мяч (%d м/с) падает с перевёрнутой части', (speed) => {
+    const { through, at } = shot(0, speed)
+    expect(through, JSON.stringify(at)).toBe(false)
+    expect(at.z).toBeLessThan(exitZ)
+  })
+
+  it.each([14, 16, 25])('быстрый мяч (%d м/с) пролетает бочку', (speed) => {
+    const { through, at } = shot(0, speed)
+    expect(through, JSON.stringify(at)).toBe(true)
+  })
+
+  it('мяч не притягивается к оси: в начале бочки сохраняет смещение вбок', () => {
+    const tw = makeCourseWorld(course)
+    tw.ball.setTranslation({ x: 0.2, y: 0.113, z: 0.6 }, true)
+    for (let i = 0; i < 5; i++) tw.step()
+    tw.ball.setLinvel({ x: 0, y: 0, z: 16 }, true)
+    while (tw.ball.translation().z < barrel.origin[2] + 0.5) tw.step()
+    expect(tw.ball.translation().x).toBeGreaterThan(0.15)
   })
 })

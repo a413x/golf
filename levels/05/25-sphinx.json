@@ -9,10 +9,10 @@
     { "type": "end", "cell": [0, 0], "rot": 180 },
     { "type": "spline-straight", "cell": [0, 1], "rot": 0 },
     { "type": "barrel-roll", "cell": [0, 5], "rot": 0 },
-    { "type": "straight", "cell": [0, 13], "rot": 0 },
-    { "type": "spline-curve", "cell": [0, 14], "rot": 0 },
-    { "type": "straight", "cell": [-2, 18], "rot": 0 },
-    { "type": "hole-round", "cell": [-2, 19], "rot": 0 }
+    { "type": "straight", "cell": [0, 11], "rot": 0 },
+    { "type": "spline-curve", "cell": [0, 12], "rot": 0 },
+    { "type": "straight", "cell": [-2, 16], "rot": 0 },
+    { "type": "hole-round", "cell": [-2, 17], "rot": 0 }
   ],
   "elements": []
 }
