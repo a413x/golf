@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CellSchema, RotationSchema, Vec3Schema } from '../level-primitives'
+import { CellSchema, LevelIndexSchema, RotationSchema, Vec3Schema } from '../level-primitives'
 
 /** Фаза в долях периода, 0..1. Период в секундах времени уровня (шаги физики, F-34). */
 const timing = {
@@ -23,6 +23,7 @@ export const ObstacleSchema = z.object({
   kind: z.literal('obstacle'),
   model: z.string().min(1),
   cell: CellSchema,
+  level: LevelIndexSchema,
   rot: RotationSchema.default(0),
   motion: MotionSchema,
 })

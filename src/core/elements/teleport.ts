@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { CellSchema, RotationSchema } from '../level-primitives'
+import { CellSchema, LevelIndexSchema, RotationSchema } from '../level-primitives'
 
-const Portal = z.object({ cell: CellSchema, rot: RotationSchema })
+const Portal = z.object({ cell: CellSchema, level: LevelIndexSchema, rot: RotationSchema })
 
 /** Телепорт: пара вход–выход, скорость сохраняется по модулю (F-33). */
 export const TeleportSchema = z.object({
