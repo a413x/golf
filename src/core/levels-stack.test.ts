@@ -30,8 +30,12 @@ const level = (tiles: ReturnType<typeof t>[]) =>
 
 describe('этажи', () => {
   it('тип с этажом: подъём и высокие бортики', () => {
-    expect(parseTileType('straight@2')).toEqual({ base: 'straight', level: 2 })
-    expect(parseTileType('straight')).toEqual({ base: 'straight', level: 0 })
+    expect(parseTileType('straight@2')).toEqual({ base: 'straight', level: 2, raised: true })
+    expect(parseTileType('straight')).toEqual({ base: 'straight', level: 0, raised: false })
+    // `@0`: на земле, с высокими бортиками, без потолка.
+    const ground = tileDefOf(TILE_CATALOG, 'skew-corner@0')!
+    expect(ground.elevation ?? 0).toBe(0)
+    expect(ground.colliders.some((c) => c.material === 'green')).toBe(false)
     const def = tileDefOf(TILE_CATALOG, 'straight@2')!
     expect(def.elevation).toBeCloseTo(2 * LEVEL_STEP)
     for (const c of def.colliders) {

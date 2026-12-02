@@ -301,13 +301,6 @@
     0 0.25em 0.4em rgb(31 58 42 / 0.3);
 }
 
-.ui-menu__subtitle {
-  margin: 0.7em 0 0;
-  font-size: 1.25em;
-  font-weight: 700;
-  color: var(--ui-grass-dark);
-}
-
 .ui-menu__card {
   justify-self: start;
   display: grid;

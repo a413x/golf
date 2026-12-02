@@ -1,10 +1,34 @@
 import { ru } from '../i18n/ru'
 
+/** Ключ в sessionStorage: подсказку уже показали в этой сессии вкладки. */
+const HINT_SEEN_KEY = 'golf.hintSeen'
+
+/** Показывали ли подсказку в этой сессии. Без доступа к sessionStorage — нет (покажем ещё раз). */
+export function hintSeen(): boolean {
+  try {
+    return globalThis.sessionStorage?.getItem(HINT_SEEN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** Запомнить до конца сессии вкладки, что подсказку показали. */
+export function markHintSeen(): void {
+  try {
+    globalThis.sessionStorage?.setItem(HINT_SEEN_KEY, '1')
+  } catch {
+    // Хранилище недоступно (запрещённые cookie): подсказка просто появится снова.
+  }
+}
+
 export interface HintProps {
   onDismiss(): void
 }
 
-/** Подсказка по управлению на первом уровне (F-52). Внизу по центру, компактная. */
+/**
+ * Подсказка по управлению на первом уровне (F-52). Внизу по центру, компактная. Показывается
+ * один раз за сессию вкладки: отметка в sessionStorage (GameUi).
+ */
 export function Hint({ onDismiss }: HintProps) {
   return (
     <div className="ui-hint" role="note">

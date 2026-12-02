@@ -3,7 +3,7 @@ import type { GameState, Phase } from '../core/types'
 import { ru } from '../i18n/ru'
 import { useSettings } from '../stores/settings'
 import { FinalCard } from './FinalCard'
-import { Hint } from './Hint'
+import { Hint, hintSeen, markHintSeen } from './Hint'
 import { HoleResult } from './HoleResult'
 import { Hud, Toast } from './Hud'
 import { MainMenu } from './MainMenu'
@@ -40,8 +40,29 @@ function canPause(phase: Phase): boolean {
  */
 export function GameUi({ game, course, records }: GameUiProps) {
   const reduceMotion = useSettings((s) => s.reduceMotion)
-  const [hintDismissed, setHintDismissed] = useState(false)
+  // Подсказку уже показывали в этой сессии вкладки — больше не показываем.
+  const [hintDismissed, setHintDismissed] = useState(hintSeen)
   const { phase, paused, levelIndex, strokes } = game
+
+  const showHint =
+    levelIndex === 0 &&
+    strokes === 0 &&
+    !hintDismissed &&
+    !paused &&
+    (phase === 'aiming' || phase === 'dragging')
+
+  // Показали — до конца сессии больше не покажем: на экране она остаётся до удара или «Понятно»,
+  // а после этого не возвращается и при новом заходе на первую лунку (GameUi не перемонтируется).
+  const hintShown = useRef(false)
+  useEffect(() => {
+    if (showHint) {
+      hintShown.current = true
+      markHintSeen()
+    } else if (hintShown.current && !paused) {
+      // Пауза прячет подсказку только на время паузы.
+      setHintDismissed(true)
+    }
+  }, [showHint, paused])
 
   // Esc: пауза/продолжение. Фазу берём из последнего рендера, а не из store: если ввод трека A
   // в том же keydown отменил прицеливание (dragging → aiming), пауза не должна включиться.
@@ -98,13 +119,6 @@ export function GameUi({ game, course, records }: GameUiProps) {
   }
 
   if (!hole) return null
-
-  const showHint =
-    levelIndex === 0 &&
-    strokes === 0 &&
-    !hintDismissed &&
-    !paused &&
-    (phase === 'aiming' || phase === 'dragging')
 
   return (
     <div className={rootClass}>

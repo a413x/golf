@@ -67,7 +67,6 @@ export function MainMenu({ sets, onPlay, onNewRun }: MainMenuProps) {
           <span />
         </div>
         <h1 className="ui-menu__title">{ru.title}</h1>
-        <p className="ui-menu__subtitle">{ru.subtitle}</p>
       </div>
       <div className="ui-menu__card">
         <button

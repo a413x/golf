@@ -492,11 +492,16 @@ export const LEVEL_STEP = 0.5
 /** Наименьшая разница этажей тайлов в одной клетке: под верхним тайлом мяч и бортики проходят. */
 export const STACK_MIN_LEVELS = 2
 
-/** Тип тайла без этажа и этаж: `straight@2` → { base: 'straight', level: 2 }. */
-export function parseTileType(type: string): { base: string; level: number } {
+/**
+ * Тип тайла без этажа и этаж: `straight@2` → { base: 'straight', level: 2, raised: true }. Этаж,
+ * записанный явно, даёт тайлу высокие бортики (raised), на этаже выше земли — и потолок. `@0` — тайл
+ * на земле с высокими бортиками без потолка: у подножия спуска быстрый мяч иначе перелетал низкие
+ * бортики поворота, а на крыше потолка оставался лежать.
+ */
+export function parseTileType(type: string): { base: string; level: number; raised: boolean } {
   const at = type.lastIndexOf('@')
-  if (at < 0) return { base: type, level: 0 }
-  return { base: type.slice(0, at), level: Number(type.slice(at + 1)) }
+  if (at < 0) return { base: type, level: 0, raised: false }
+  return { base: type.slice(0, at), level: Number(type.slice(at + 1)), raised: true }
 }
 
 /** Описание тайла каталога с учётом этажа в типе: подъём увеличен на этаж × LEVEL_STEP. */
@@ -504,10 +509,10 @@ export function tileDefOf(
   catalog: Readonly<Record<string, CourseTileDef>>,
   type: string,
 ): CourseTileDef | undefined {
-  const { base, level } = parseTileType(type)
+  const { base, level, raised } = parseTileType(type)
   const def = catalog[base]
   if (!def || !Number.isInteger(level) || level < 0) return undefined
-  if (level === 0) return def
+  if (!raised) return def
   // На этаже бортики невидимо выше, как у приподнятых тайлов: мяч, слетевший с гребня горки,
   // иначе перелетал низкие бортики и падал с этажа.
   // И невидимый потолок над дорожкой (как у приподнятых тайлов): с гребня горки мяч на большой
@@ -516,7 +521,7 @@ export function tileDefOf(
   const colliders =
     def.slope || def.track
       ? def.colliders
-      : [...def.colliders.map(tallWall), ...(walled ? [LEVEL_LID] : [])]
+      : [...def.colliders.map(tallWall), ...(walled && level > 0 ? [LEVEL_LID] : [])]
   return { ...def, colliders, elevation: (def.elevation ?? 0) + level * LEVEL_STEP }
 }
 

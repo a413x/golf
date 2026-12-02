@@ -142,7 +142,8 @@ function maxLift(course: Course, speed: number) {
         t.covers.some(([cx, cz]) => cx === cell[0] && cz === cell[1]),
     )
     if (u.z <= 0.05 || Math.abs(u.x) > 0.05 || nearHole || onSlope) break
-    const l = p.y - (FLOOR_TOP + R)
+    // От пола под мячом: тайлы могут стоять на этаже.
+    const l = p.y - ((floorHeightAt(course, p.x, p.z, p.y) ?? FLOOR_TOP) + R)
     if (l > lift) {
       lift = l
       where = `x=${p.x.toFixed(2)} z=${p.z.toFixed(2)}`
