@@ -19,6 +19,10 @@ const STRONG = new Color('#ff4b3a')
  * Проходы стрелки: сначала сквозной (поверх всего, бледный), затем обычный (яркий там, где стрелку
  * ничто не закрывает).
  */
+/** Радиус наконечника (треугольник, вписанный в круг) и его основание позади центра. */
+const HEAD_R = 0.1
+const HEAD_BACK = HEAD_R * Math.cos(Math.PI / 3)
+
 const PASSES = [
   { depthTest: false, opacity: 0.4, renderOrder: 10 },
   { depthTest: true, opacity: 0.9, renderOrder: 11 },
@@ -56,9 +60,12 @@ export function AimIndicator({ aim }: { aim: AimState }) {
       arrow.current.visible = !tooWeak
       arrow.current.rotation.y = Math.atan2(aim.dir.x, aim.dir.z)
     }
+    // Палочка кончается ровно у основания наконечника: части не перекрываются, и полупрозрачная
+    // стрелка однородна (на тёмном фоне палочка просвечивала сквозь наконечник).
+    const shaftLength = length - HEAD_BACK
     for (const shaft of shafts.current) {
-      shaft?.scale.set(1, length, 1)
-      shaft?.position.setZ(length / 2)
+      shaft?.scale.set(1, shaftLength, 1)
+      shaft?.position.setZ(shaftLength / 2)
     }
     for (const head of heads.current) head?.position.setZ(length)
     const t = aim.power
@@ -97,7 +104,7 @@ export function AimIndicator({ aim }: { aim: AimState }) {
               renderOrder={pass.renderOrder}
             >
               {/* Треугольник остриём вдоль +Z после поворота. */}
-              <circleGeometry args={[0.1, 3, -Math.PI / 2]} />
+              <circleGeometry args={[HEAD_R, 3, -Math.PI / 2]} />
               <meshBasicMaterial
                 ref={(m) => void (materials.current[i * 2 + 1] = m)}
                 transparent
