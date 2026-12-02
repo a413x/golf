@@ -1,27 +1,32 @@
 {
   "version": 1,
   "id": "29-tomb",
-  "name": "Гробница",
+  "name": "Американские горки",
   "par": 3,
   "strokeLimit": 8,
   "start": { "cell": [0, 0] },
   "tiles": [
     { "type": "end", "cell": [0, 0], "rot": 180 },
     { "type": "straight", "cell": [0, 1], "rot": 0 },
-    { "type": "castle", "cell": [0, 2], "rot": 0 },
-    { "type": "end", "cell": [0, 3], "rot": 0 },
-    { "type": "end", "cell": [3, 5], "rot": 180 },
-    { "type": "straight", "cell": [3, 6], "rot": 0 },
-    { "type": "round-corner-a", "cell": [3, 7], "rot": 0 },
-    { "type": "straight", "cell": [2, 7], "rot": 90 },
-    { "type": "hole-round", "cell": [1, 7], "rot": 270 }
+    { "type": "straight", "cell": [0, 2], "rot": 0 },
+    { "type": "loop", "cell": [0, 3], "rot": 0 },
+    { "type": "straight", "cell": [-1, 3], "rot": 0 },
+    { "type": "barrel-roll", "cell": [-1, 4], "rot": 0 },
+    { "type": "straight", "cell": [-1, 10], "rot": 0 },
+    { "type": "straight", "cell": [-1, 11], "rot": 0 },
+    { "type": "loop", "cell": [-1, 12], "rot": 0 },
+    { "type": "straight", "cell": [-2, 12], "rot": 0 },
+    { "type": "barrel-roll", "cell": [-2, 13], "rot": 0 },
+    { "type": "straight", "cell": [-2, 19], "rot": 0 },
+    { "type": "skew-corner", "cell": [-2, 20], "rot": 0 },
+    { "type": "straight", "cell": [-3, 20], "rot": 90 },
+    { "type": "skew-corner", "cell": [-4, 20], "rot": 180 },
+    { "type": "straight", "cell": [-4, 21], "rot": 0 },
+    { "type": "hole-round", "cell": [-4, 22], "rot": 0 }
   ],
   "elements": [
-    {
-      "kind": "teleport",
-      "id": "a",
-      "in": { "cell": [0, 3], "rot": 0 },
-      "out": { "cell": [3, 5], "rot": 0 }
-    }
+    { "kind": "booster", "cell": [0, 1], "dir": 0, "targetSpeed": 12 },
+    { "kind": "booster", "cell": [0, 2], "dir": 0, "targetSpeed": 13 },
+    { "kind": "booster", "cell": [-1, 3], "dir": 0, "targetSpeed": 16 }
   ]
 }

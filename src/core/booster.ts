@@ -7,7 +7,15 @@
  */
 import type { XYZ } from './ball-motion'
 import type { Box, CourseTileDef, PlacedTile } from './course'
-import { cellCenter, degToRad, FLOOR_TOP, rotateY, TILE_SIZE } from './course'
+import {
+  cellCenter,
+  degToRad,
+  FLOOR_TOP,
+  rotateY,
+  tileAtCell,
+  tileDefOf,
+  TILE_SIZE,
+} from './course'
 import type { Booster } from './elements/booster'
 import type { Level } from './level-schema'
 import type { Rotation, Vec3 } from './math'
@@ -64,7 +72,7 @@ export function boostVelocity(
 /** Зона бустера: бокс над полом клетки в мировых координатах (сенсор). */
 export function boosterZone(element: Booster, tiles: readonly PlacedTile[]): Box {
   const [x, , z] = cellCenter(element.cell)
-  const tile = tiles.find((t) => t.cell[0] === element.cell[0] && t.cell[1] === element.cell[1])
+  const tile = tileAtCell(tiles, element.cell, element.level)
   const floor = (tile?.position[1] ?? 0) + FLOOR_TOP
   const across = element.dir === 0 || element.dir === 180
   return {
@@ -104,7 +112,7 @@ export function validateBoosters(
     if (seen.has(k)) errors.push(`${where}: второй бустер в той же клетке`)
     seen.add(k)
     const tile = level.tiles.find((t) => t.cell[0] === e.cell[0] && t.cell[1] === e.cell[1])
-    const def = tile && catalog[tile.type]
+    const def = tile && tileDefOf(catalog, tile.type)
     if (!def) {
       errors.push(`${where}: нет тайла`)
       continue

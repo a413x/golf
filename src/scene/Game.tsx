@@ -113,7 +113,10 @@ export function Game() {
     () => buildCourse(level, TILE_CATALOG, DEFAULT_PHYSICS_CONFIG.ball.radius),
     [level],
   )
-  const floorAt = useCallback((x: number, z: number) => floorHeightAt(course, x, z), [course])
+  const floorAt = useCallback(
+    (x: number, z: number, y: number) => floorHeightAt(course, x, z, y),
+    [course],
+  )
   const overview = useMemo(() => {
     const { min, max } = course.bounds
     const center = [(min[0] + max[0]) / 2, 0, (min[2] + max[2]) / 2] as const

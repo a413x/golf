@@ -61,17 +61,17 @@ export function followRisingFloor(
   v: XYZ,
   radius: number,
   dt: number,
-  floorAt: (x: number, z: number) => number | null,
+  floorAt: (x: number, z: number, y: number) => number | null,
 ): XYZ | null {
   // Падающий мяч (приземление после прыжка) не трогаем: это не качение в подъём.
   if (v.y < -MAX_FALL) return null
-  const h0 = floorAt(p.x, p.z)
+  const h0 = floorAt(p.x, p.z, p.y)
   if (h0 === null || p.y - radius - h0 > ON_FLOOR_GAP) return null
   const dx = v.x * dt
   const dz = v.z * dt
   const run = Math.hypot(dx, dz)
   if (run < 1e-6) return null
-  const h1 = floorAt(p.x + dx, p.z + dz)
+  const h1 = floorAt(p.x + dx, p.z + dz, p.y)
   if (h1 === null || h1 <= h0 || (h1 - h0) / run > MAX_RISE) return null
   const rise = h1 + radius - p.y
   if (rise - v.y * dt <= MAX_SINK) return null

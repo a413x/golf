@@ -18,7 +18,7 @@ import {
 } from './see-through'
 import { applyTheme, useLevelTheme } from './theme'
 import { buildObstacleObject } from './elements/obstacle-model'
-import { rotateY } from '../core/course'
+import { rotateY, tileDefOf } from '../core/course'
 import type { BallHandle } from './ball-handle'
 
 const base = import.meta.env.BASE_URL
@@ -215,7 +215,7 @@ function TrackColliders({ course }: { course: Course }) {
 }
 
 function Tile({ tile, ball }: { tile: PlacedTile; ball: BallHandle }) {
-  const def = TILE_CATALOG[tile.type]!
+  const def = tileDefOf(TILE_CATALOG, tile.type)!
   const materials = useSeeThrough(tile, def.seeThrough, ball)
   return (
     <group position={[...tile.position]} rotation-y={tile.yaw}>

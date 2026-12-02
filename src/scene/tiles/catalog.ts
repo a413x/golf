@@ -723,6 +723,8 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
       ...tunnel([[-0.125, 0.125]], { half: 0.175, top: 0.65, lintel: 0.22 }),
     ],
   },
+  /** Круглая яма посередине открытой клетки (без бортиков). */
+  'bump-down': { model: model('bump-down'), colliders: [], dome: PIT_PROFILE },
   /** Круглая яма посередине дорожки с бортиками. */
   'bump-down-walls': {
     model: model('bump-down-walls'),

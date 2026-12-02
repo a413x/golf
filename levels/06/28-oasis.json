@@ -2,20 +2,69 @@
   "version": 1,
   "id": "28-oasis",
   "name": "Оазис",
-  "par": 2,
-  "strokeLimit": 7,
+  "par": 4,
+  "strokeLimit": 9,
   "start": { "cell": [0, 0] },
   "tiles": [
     { "type": "end", "cell": [0, 0], "rot": 180 },
-    { "type": "straight", "cell": [0, 1], "rot": 0 },
-    { "type": "walls-to-open", "cell": [0, 2], "rot": 0 },
-    { "type": "open", "cell": [0, 3], "rot": 0 },
-    { "type": "bump", "cell": [0, 4], "rot": 0 },
-    { "type": "hole-open", "cell": [0, 5], "rot": 0 }
+    { "type": "open", "cell": [0, 1], "rot": 0 },
+    { "type": "skew-corner", "cell": [0, 2], "rot": 0 },
+    { "type": "open", "cell": [-1, 2], "rot": 0 },
+    { "type": "skew-corner", "cell": [-2, 2], "rot": 180 },
+    { "type": "open", "cell": [-2, 3], "rot": 0 },
+    { "type": "end", "cell": [-2, 4], "rot": 0 },
+    { "type": "end", "cell": [4, 5], "rot": 180 },
+    { "type": "straight", "cell": [4, 6], "rot": 0 },
+    { "type": "straight", "cell": [4, 7], "rot": 0 },
+    { "type": "end", "cell": [4, 8], "rot": 0 },
+    { "type": "corner", "cell": [7, 8], "rot": 180 },
+    { "type": "side", "cell": [8, 8], "rot": 90 },
+    { "type": "corner", "cell": [9, 8], "rot": 90 },
+    { "type": "side", "cell": [7, 9], "rot": 180 },
+    { "type": "hole-open", "cell": [8, 9], "rot": 0 },
+    { "type": "side", "cell": [9, 9], "rot": 0 },
+    { "type": "corner", "cell": [7, 10], "rot": 270 },
+    { "type": "side", "cell": [8, 10], "rot": 270 },
+    { "type": "corner", "cell": [9, 10], "rot": 0 }
   ],
   "elements": [
-    { "kind": "water", "from": [-1, 3], "to": [-1, 5] },
-    { "kind": "water", "from": [1, 3], "to": [1, 5] },
-    { "kind": "water", "from": [0, 6], "to": [0, 6] }
+    {
+      "kind": "obstacle",
+      "model": "block",
+      "cell": [-1, 2],
+      "motion": { "type": "rotate", "axis": "y", "period": 2.5 }
+    },
+    { "kind": "water", "from": [-3, 0], "to": [-1, 0] },
+    { "kind": "water", "from": [1, 0], "to": [1, 0] },
+    { "kind": "water", "from": [-3, 1], "to": [-1, 1] },
+    { "kind": "water", "from": [1, 1], "to": [1, 1] },
+    { "kind": "water", "from": [-3, 2], "to": [-3, 2] },
+    { "kind": "water", "from": [1, 2], "to": [1, 2] },
+    { "kind": "water", "from": [-3, 3], "to": [-3, 3] },
+    { "kind": "water", "from": [-1, 3], "to": [1, 3] },
+    { "kind": "water", "from": [-3, 4], "to": [-3, 4] },
+    { "kind": "water", "from": [-1, 4], "to": [1, 4] },
+    { "kind": "water", "from": [-3, 5], "to": [1, 5] },
+    { "kind": "water", "from": [3, 5], "to": [3, 8] },
+    { "kind": "water", "from": [5, 5], "to": [5, 8] },
+    {
+      "kind": "obstacle",
+      "model": "windmill",
+      "cell": [4, 7],
+      "rot": 0,
+      "motion": { "type": "rotate", "axis": "z", "period": 3 }
+    },
+    {
+      "kind": "teleport",
+      "id": "a",
+      "in": { "cell": [-2, 4], "rot": 0 },
+      "out": { "cell": [4, 5], "rot": 0 }
+    },
+    {
+      "kind": "teleport",
+      "id": "b",
+      "in": { "cell": [4, 8], "rot": 0 },
+      "out": { "cell": [8, 8], "rot": 0 }
+    }
   ]
 }

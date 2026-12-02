@@ -18,7 +18,8 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Vector3, type Material } from 'three'
 import type { ColliderDef, SurfaceMaterial } from '../../core/colliders'
-import { cellCenter, degToRad, rotateY } from '../../core/course'
+import { cellCenter, degToRad, rotateY, tileAtCell } from '../../core/course'
+import type { Vec3 } from '../../core/math'
 import { obstaclePose, type Pose } from '../../core/obstacle-motion'
 import { DEBUG_ENABLED } from '../../debug/flag'
 import { fadeMaterials, insideBox, ownMaterials } from '../see-through'
@@ -68,8 +69,9 @@ function useSeeThrough(
     if (!box || !mesh) return
     mesh.getWorldPosition(state.ball)
     const [cx, , cz] = cellCenter(element.cell)
+    const lift = tileAtCell(ctx.course.tiles, element.cell, element.level)?.position[1] ?? 0
     const [x, y, z] = rotateY(
-      [state.ball.x - cx, state.ball.y, state.ball.z - cz],
+      [state.ball.x - cx, state.ball.y - lift, state.ball.z - cz],
       -degToRad(element.rot),
     )
     fadeMaterials(materials, state, insideBox(box, [x, y, z]), dt)
@@ -112,6 +114,12 @@ function Collider({ def }: { def: ColliderDef }) {
 }
 
 const toVec = ([x, y, z]: Pose['position']) => ({ x, y, z })
+/** Центр клетки на высоте тайла. */
+const liftedCenter = (cell: readonly [number, number], lift: number): Vec3 => {
+  const [x, y, z] = cellCenter(cell)
+  return [x, y + lift, z]
+}
+
 const toQuat = ([x, y, z, w]: Pose['rotation']) => ({ x, y, z, w })
 
 function Obstacle({ element, ctx, def }: ElementProps<'obstacle'> & { def: ObstacleDef }) {
@@ -119,14 +127,20 @@ function Obstacle({ element, ctx, def }: ElementProps<'obstacle'> & { def: Obsta
   const lastTime = useRef(Number.NaN)
   const { pivot } = def.moving
   // Начальная поза нужна только при монтировании, дальше позу ведёт шаг физики.
-  const [initial] = useState(() => obstaclePose(element, pivot, ctx.levelTime()))
+  // Препятствие стоит на тайле своей клетки: этажи и приподнятые тайлы поднимают его.
+  const lift = tileAtCell(ctx.course.tiles, element.cell, element.level)?.position[1] ?? 0
+  const lifted = (pose: Pose): Pose => ({
+    ...pose,
+    position: [pose.position[0], pose.position[1] + lift, pose.position[2]],
+  })
+  const [initial] = useState(() => lifted(obstaclePose(element, pivot, ctx.levelTime())))
   const materials = useSeeThrough(def, element, ctx)
 
   useBeforePhysicsStep(() => {
     const b = body.current
     if (!b) return
     const t = ctx.levelTime()
-    const pose = obstaclePose(element, pivot, t)
+    const pose = lifted(obstaclePose(element, pivot, t))
     const position = toVec(pose.position)
     const rotation = toQuat(pose.rotation)
     if (!(t >= lastTime.current)) {
@@ -157,7 +171,7 @@ function Obstacle({ element, ctx, def }: ElementProps<'obstacle'> & { def: Obsta
         <RigidBody
           type="fixed"
           colliders={false}
-          position={[...cellCenter(element.cell)]}
+          position={liftedCenter(element.cell, lift)}
           rotation={[0, yaw, 0]}
         >
           <Model def={def.base.model} materials={materials} />

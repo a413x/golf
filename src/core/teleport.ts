@@ -12,7 +12,15 @@
  * может совпасть со входом другого), игнорируются, пока мяч из них не выйдет.
  */
 import type { TileDef } from './colliders'
-import { cellCenter, degToRad, FLOOR_TOP, rotateY } from './course'
+import {
+  cellCenter,
+  degToRad,
+  FLOOR_TOP,
+  parseTileType,
+  rotateY,
+  tileAtCell,
+  type PlacedTile,
+} from './course'
 import type { Teleport } from './elements/teleport'
 import type { Level } from './level-schema'
 import type { Cell, Rotation, Vec3 } from './math'
@@ -33,10 +41,19 @@ export interface PortalFrame {
   forward: Vec3
 }
 
-export function portalFrame(portal: { cell: Cell; rot: Rotation }): PortalFrame {
+/** lift — подъём тайла под порталом (этажи, приподнятые тайлы). */
+export function portalFrame(portal: { cell: Cell; rot: Rotation }, lift = 0): PortalFrame {
   const [x, , z] = cellCenter(portal.cell)
   const yaw = degToRad(portal.rot)
-  return { center: [x, FLOOR_TOP, z], yaw, forward: rotateY([0, 0, 1], yaw) }
+  return { center: [x, lift + FLOOR_TOP, z], yaw, forward: rotateY([0, 0, 1], yaw) }
+}
+
+/** Подъём тайла под порталом: тайл клетки на этаже портала (core/course.ts, tileAtCell). */
+export function portalLift(
+  tiles: readonly PlacedTile[],
+  portal: { cell: Cell; level?: number },
+): number {
+  return tileAtCell(tiles, portal.cell, portal.level)?.position[1] ?? 0
 }
 
 /** Вектор (скорость, угловая скорость) из базиса входа в базис выхода. Модуль не меняется. */
@@ -140,14 +157,15 @@ export function teleportStep(
   ball: { position: Vec3; linvel: Vec3; angvel: Vec3 },
   ballRadius: number,
   entries: readonly Vec3[] = [],
+  tiles: readonly PlacedTile[] = [],
 ): TeleportJump | null {
   const from = tracker.prev
   if (!from) return null
-  const entry = portalFrame(teleport.in)
+  const entry = portalFrame(teleport.in, portalLift(tiles, teleport.in))
   if (tracker.ignored.some((c) => sameCenter(c, entry.center))) return null
   if (!pathEntersPortal(entry, from, ball.position)) return null
 
-  const exit = portalFrame(teleport.out)
+  const exit = portalFrame(teleport.out, portalLift(tiles, teleport.out))
   const position = exitPosition(exit, ballRadius)
   tracker.prev = position
   tracker.ignored = [...entries, entry.center].filter((c) =>
@@ -198,7 +216,7 @@ export function validateTeleports(
       ['выход', outKey],
     ] as const) {
       const tile = tileAt.get(k)
-      const def = tile && catalog[tile.type]
+      const def = tile && catalog[parseTileType(tile.type).base]
       if (!tile || !def) problems.push(`${name}: ${what} не на тайле [${k}]`)
       else if (def.hole) problems.push(`${name}: ${what} на лунке [${k}]`)
       else if ((def.floor ?? 'full') !== 'full') problems.push(`${name}: ${what} без пола [${k}]`)

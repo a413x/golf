@@ -32,7 +32,7 @@ interface BallProps {
   /** Ниже этой высоты мяч считается вылетевшим за трассу (F-30). */
   killY: number
   /** Высота пола трассы в точке (null — пола нет): по ней быстрый мяч заезжает на горку. */
-  floorAt: (x: number, z: number) => number | null
+  floorAt: (x: number, z: number, y: number) => number | null
   /** Петли трассы: в них мяч ведётся по окружности (core/loop.ts). */
   loops: readonly PlacedLoop[]
   /** Бочки трассы: пол и бортики формулой (core/barrel.ts). */

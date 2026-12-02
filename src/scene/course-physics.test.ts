@@ -16,6 +16,7 @@ import {
   floorHeightAt,
   FLOOR_TOP,
   rotateY,
+  tileDefOf,
   type Course,
 } from '../core/course'
 import { LevelSchema } from '../core/level-schema'
@@ -220,7 +221,7 @@ describe('бортики держат удар максимальной силы
           ].includes(t.type),
         ),
     )
-    .filter((l) => l.tiles.every((t) => TILE_CATALOG[t.type]!.colliders.some(isWall)))
+    .filter((l) => l.tiles.every((t) => tileDefOf(TILE_CATALOG, t.type)!.colliders.some(isWall)))
 
   it.each(levels.map((l) => [l.id, l] as const))(
     '%s: мяч не вылетает сквозь бортики ни в одном направлении',

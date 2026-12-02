@@ -18,7 +18,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, MeshStandardMaterial } from 'three'
 import type { Vec3 } from '../../core/math'
 import { getPhysicsConfig } from '../../core/physics-config'
-import { TILE_SIZE } from '../../core/course'
+import { parseTileType, TILE_SIZE } from '../../core/course'
 import type { Water } from '../../core/elements/water'
 import type { Cell } from '../../core/math'
 import {
@@ -252,7 +252,7 @@ function WaterZone({ element, ctx }: ElementProps<'water'>) {
     if (waters[0] !== element) return null
     const tiles = ctx.course.tiles.map((t) => ({
       cell: t.cell,
-      partialFloor: !!TILE_CATALOG[t.type]?.partialFloor,
+      partialFloor: !!TILE_CATALOG[parseTileType(t.type).base]?.partialFloor,
     }))
     return waterVisualCells(waters, tiles)
   }, [element, ctx.level, ctx.course])

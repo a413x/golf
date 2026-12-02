@@ -144,8 +144,8 @@ export function makeCourseWorld(
         ball.setLinvel(fix.velocity, true)
       }
       // Как Ball.tsx: быстрый мяч ведём вдоль поднимающегося пола.
-      const up = followRisingFloor(ball.translation(), ball.linvel(), R, DT, (x, z) =>
-        floorHeightAt(course, x, z),
+      const up = followRisingFloor(ball.translation(), ball.linvel(), R, DT, (x, z, y) =>
+        floorHeightAt(course, x, z, y),
       )
       if (up) ball.setLinvel(up, true)
       ccd.update(world, ball, DT)

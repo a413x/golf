@@ -2,15 +2,16 @@
   "version": 1,
   "id": "26-pyramid",
   "name": "Пирамида",
-  "par": 2,
-  "strokeLimit": 7,
+  "par": 3,
+  "strokeLimit": 8,
   "start": { "cell": [0, 0] },
   "tiles": [
-    { "type": "end", "cell": [0, 0], "rot": 180 },
-    { "type": "bump-down-walls", "cell": [0, 1], "rot": 0 },
+    { "type": "open", "cell": [0, 0], "rot": 0 },
+    { "type": "bump-down", "cell": [0, 1], "rot": 0 },
     { "type": "ramp", "cell": [0, 2], "rot": 0 },
-    { "type": "straight-raised", "cell": [0, 3], "rot": 0 },
-    { "type": "hole-round-raised", "cell": [0, 4], "rot": 0 }
+    { "type": "bump@1", "cell": [0, 3], "rot": 0 },
+    { "type": "open@1", "cell": [0, 4], "rot": 0 },
+    { "type": "hole-open@1", "cell": [0, 5], "rot": 0 }
   ],
   "elements": []
 }

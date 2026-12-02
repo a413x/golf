@@ -138,6 +138,8 @@ export function tileCells(cell: Cell, size: 1 | 2 = 1): Cell[] {
 export interface PlacedTile {
   type: string
   cell: Cell
+  /** Этаж: подъём тайла в шагах LEVEL_STEP (суффикс `@этаж` в типе и подъём тайла каталога). */
+  level: number
   /** Центр клетки на уровне основания тайла (y — подъём тайла, elevation). */
   position: Vec3
   /** Поворот вокруг вертикали, рад. */
@@ -485,6 +487,80 @@ export function isInCup(course: Pick<Course, 'holes'>, [x, y, z]: Vec3): boolean
 export class CourseError extends Error {}
 
 /** Трасса уровня по каталогу тайлов. Бросает CourseError, если уровень нельзя собрать. */
+/** Шаг этажа, м: подъём одной горки. Тип тайла `имя@k` — тот же тайл на k шагов выше. */
+export const LEVEL_STEP = 0.5
+/** Наименьшая разница этажей тайлов в одной клетке: под верхним тайлом мяч и бортики проходят. */
+export const STACK_MIN_LEVELS = 2
+
+/** Тип тайла без этажа и этаж: `straight@2` → { base: 'straight', level: 2 }. */
+export function parseTileType(type: string): { base: string; level: number } {
+  const at = type.lastIndexOf('@')
+  if (at < 0) return { base: type, level: 0 }
+  return { base: type.slice(0, at), level: Number(type.slice(at + 1)) }
+}
+
+/** Описание тайла каталога с учётом этажа в типе: подъём увеличен на этаж × LEVEL_STEP. */
+export function tileDefOf(
+  catalog: Readonly<Record<string, CourseTileDef>>,
+  type: string,
+): CourseTileDef | undefined {
+  const { base, level } = parseTileType(type)
+  const def = catalog[base]
+  if (!def || !Number.isInteger(level) || level < 0) return undefined
+  if (level === 0) return def
+  // На этаже бортики невидимо выше, как у приподнятых тайлов: мяч, слетевший с гребня горки,
+  // иначе перелетал низкие бортики и падал с этажа.
+  // И невидимый потолок над дорожкой (как у приподнятых тайлов): с гребня горки мяч на большой
+  // скорости взмывает, а бортики этажа держат только сбоку. Ниже следующего этажа — стопкам не мешает.
+  const walled = def.colliders.some((c) => c.material === 'wall')
+  const colliders =
+    def.slope || def.track
+      ? def.colliders
+      : [...def.colliders.map(tallWall), ...(walled ? [LEVEL_LID] : [])]
+  return { ...def, colliders, elevation: (def.elevation ?? 0) + level * LEVEL_STEP }
+}
+
+/** Потолок над тайлом на этаже: низ на 0,16 м над полом, толщина 0,3 м (как у приподнятых тайлов). */
+const LEVEL_LID: ColliderDef = {
+  shape: 'box',
+  size: [0.8, 0.3, 1],
+  position: [0, FLOOR_TOP + 0.16 + 0.15, 0],
+  material: 'green',
+}
+
+/** Верх бортиков тайлов на этаже, м над основанием тайла. */
+export const LEVEL_WALL_TOP = 0.8
+
+/** Бокс-бортик, продлённый вверх до LEVEL_WALL_TOP (если он ниже). */
+function tallWall(c: ColliderDef): ColliderDef {
+  if (c.shape !== 'box' || c.material !== 'wall') return c
+  const bottom = c.position[1] - c.size[1] / 2
+  if (bottom + c.size[1] >= LEVEL_WALL_TOP) return c
+  const height = LEVEL_WALL_TOP - bottom
+  return {
+    ...c,
+    size: [c.size[0], height, c.size[2]],
+    position: [c.position[0], bottom + height / 2, c.position[2]],
+  }
+}
+
+/**
+ * Тайл, который занимает клетку: на этаже level, а без него — нижний (обычно в клетке один тайл).
+ * Для элементов трассы (бустер, препятствие, портал): их высота — высота этого тайла.
+ */
+export function tileAtCell(
+  tiles: readonly PlacedTile[],
+  cell: readonly [number, number],
+  level?: number,
+): PlacedTile | undefined {
+  const here = tiles.filter((t) => t.covers.some((c) => c[0] === cell[0] && c[1] === cell[1]))
+  if (level !== undefined) return here.find((t) => t.level === level)
+  return here.reduce<PlacedTile | undefined>(
+    (low, t) => (!low || t.position[1] < low.position[1] ? t : low),
+    undefined,
+  )
+}
+
 export function buildCourse(
   level: Level,
   catalog: Readonly<Record<string, CourseTileDef>>,
@@ -500,12 +576,14 @@ export function buildCourse(
   const loops: PlacedLoop[] = []
   /** Боксы-страховка вокруг проёмов тайлов `gap`. */
   const openingFloors: Box[] = []
-  const occupied = new Set<string>()
+  /** Этажи тайлов в каждой клетке: тайлы друг над другом — не ближе STACK_MIN_LEVELS этажей. */
+  const occupied = new Map<string, number[]>()
   const mesh = new FloorMeshBuilder()
 
   for (const tile of level.tiles) {
-    const def = catalog[tile.type]
+    const def = tileDefOf(catalog, tile.type)
     if (!def) throw new CourseError(`${level.id}: неизвестный тайл «${tile.type}»`)
+    const tileLevel = Math.round((def.elevation ?? 0) / LEVEL_STEP)
     const yawEarly = degToRad(tile.rot as Rotation)
     const covers = def.track
       ? def.track.footprint.map(([fx, fz]): Cell => {
@@ -515,8 +593,10 @@ export function buildCourse(
       : tileCells(tile.cell, def.size ?? 1)
     for (const [x, z] of covers) {
       const k = key(x, z)
-      if (occupied.has(k)) throw new CourseError(`${level.id}: два тайла в клетке [${k}]`)
-      occupied.add(k)
+      const levels = occupied.get(k) ?? []
+      if (levels.some((l) => Math.abs(l - tileLevel) < STACK_MIN_LEVELS))
+        throw new CourseError(`${level.id}: два тайла в клетке [${k}]`)
+      occupied.set(k, [...levels, tileLevel])
     }
 
     const lift = def.elevation ?? 0
@@ -532,6 +612,7 @@ export function buildCourse(
     const placed: PlacedTile = {
       type: tile.type,
       cell: tile.cell,
+      level: tileLevel,
       position,
       yaw,
       colliders: def.colliders,
@@ -658,12 +739,22 @@ const sameCell = (a: Cell, b: Cell) => a[0] === b[0] && a[1] === b[1]
 
 /**
  * Высота верха пола трассы в точке (x, z): с учётом подъёма тайла и профиля горки.
- * null — в клетке нет тайла. Проём лунки не учитывается.
+ * null — в клетке нет тайла. Проём лунки не учитывается. Если тайлы стоят друг над другом, y — высота
+ * центра мяча: берётся пол под мячом (самый высокий, что не выше мяча с запасом); без y — нижний.
  */
-export function floorHeightAt(course: Pick<Course, 'tiles'>, x: number, z: number): number | null {
+export function floorHeightAt(
+  course: Pick<Course, 'tiles'>,
+  x: number,
+  z: number,
+  y?: number,
+): number | null {
   const cell: Cell = [Math.round(x / TILE_SIZE), Math.round(z / TILE_SIZE)]
-  const tile = course.tiles.find((t) => t.covers.some((c) => sameCell(c, cell)))
-  if (!tile) return null
+  const here = course.tiles.filter((t) => t.covers.some((c) => sameCell(c, cell)))
+  if (here.length === 0) return null
+  const below = y === undefined ? [] : here.filter((t) => t.position[1] <= y + LEVEL_STEP / 2)
+  const tile = (below.length > 0 ? below : here).reduce((a, t) =>
+    (below.length > 0 ? t.position[1] > a.position[1] : t.position[1] < a.position[1]) ? t : a,
+  )
   const base = tile.position[1] + FLOOR_TOP
   if (tile.track) return null
   if (tile.opening) {

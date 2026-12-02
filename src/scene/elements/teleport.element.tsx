@@ -31,6 +31,7 @@ import { getPhysicsConfig } from '../../core/physics-config'
 import {
   createTeleportTracker,
   portalFrame,
+  portalLift,
   PORTAL_RADIUS,
   releaseIgnored,
   teleportStep,
@@ -190,13 +191,22 @@ function Portal({ frame, kind }: { frame: PortalFrame; kind: 'entry' | 'exit' })
 }
 
 function TeleportPair({ element, ctx }: ElementProps<'teleport'>) {
-  const entry = useMemo(() => portalFrame(element.in), [element.in])
-  const exit = useMemo(() => portalFrame(element.out), [element.out])
+  const tiles = ctx.course.tiles
+  const entry = useMemo(
+    () => portalFrame(element.in, portalLift(tiles, element.in)),
+    [element.in, tiles],
+  )
+  const exit = useMemo(
+    () => portalFrame(element.out, portalLift(tiles, element.out)),
+    [element.out, tiles],
+  )
   /** Входы всех телепортов уровня: какие из них накрывает точка выхода. */
   const entries = useMemo(
     () =>
-      ctx.level.elements.flatMap((e) => (e.kind === 'teleport' ? [portalFrame(e.in).center] : [])),
-    [ctx.level],
+      ctx.level.elements.flatMap((e) =>
+        e.kind === 'teleport' ? [portalFrame(e.in, portalLift(tiles, e.in)).center] : [],
+      ),
+    [ctx.level, tiles],
   )
   const tracker = trackerFor(ctx.ball)
   const hidden = useRef(0)
@@ -218,6 +228,7 @@ function TeleportPair({ element, ctx }: ElementProps<'teleport'>) {
       { position: v3(body.translation()), linvel: v3(body.linvel()), angvel: v3(body.angvel()) },
       getPhysicsConfig().ball.radius,
       entries,
+      tiles,
     )
     if (!jump) return
     const [x, y, z] = jump.position

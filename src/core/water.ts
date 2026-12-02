@@ -7,7 +7,7 @@
  * сработает аут.
  */
 import type { TileDef } from './colliders'
-import { KILL_Y, TILE_SIZE, tileCells, type Box } from './course'
+import { KILL_Y, parseTileType, TILE_SIZE, tileCells, type Box } from './course'
 import type { Water } from './elements/water'
 import type { Level } from './level-schema'
 import type { Cell, Vec3 } from './math'
@@ -135,10 +135,9 @@ export function validateWater(
   // Тайл 2×2 занимает четыре клетки: вода не должна лечь ни под одну.
   const tileAt = new Map(
     level.tiles.flatMap((t) =>
-      tileCells(t.cell, catalog[t.type]?.size ?? 1).map(([x, z]): [string, typeof t] => [
-        `${x},${z}`,
-        t,
-      ]),
+      tileCells(t.cell, catalog[parseTileType(t.type).base]?.size ?? 1).map(
+        ([x, z]): [string, typeof t] => [`${x},${z}`, t],
+      ),
     ),
   )
   const xs = level.tiles.map((t) => t.cell[0])
@@ -168,7 +167,7 @@ export function validateWater(
       if (k === startKey) problems.push(`${name}: перекрывает старт [${k}]`)
       const tile = tileAt.get(k)
       if (!tile) continue
-      const def = catalog[tile.type]
+      const def = catalog[parseTileType(tile.type).base]
       if (def?.hole) problems.push(`${name}: перекрывает лунку [${k}]`)
       else if ((def?.floor ?? 'full') === 'full') {
         problems.push(`${name}: под тайлом с полом «${tile.type}» [${k}]`)
