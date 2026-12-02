@@ -9,13 +9,7 @@
 import type { ColliderDef } from '../../core/colliders'
 import { DEFAULT_PHYSICS_CONFIG } from '../../core/physics-config'
 import { TRACK_MESHES } from './track-meshes'
-import {
-  FLOOR_TOP,
-  LID_GAP,
-  slopeRise,
-  type CourseTileDef,
-  type SlopePoint,
-} from '../../core/course'
+import { FLOOR_TOP, LID_GAP, type CourseTileDef, type SlopePoint } from '../../core/course'
 
 const WALL_TOP = 0.3
 const WALL_T = 0.1
@@ -57,31 +51,6 @@ function roundEnd(segments = 10): ColliderDef[] {
   })
 }
 
-/**
- * Верх невидимых продолжений бортиков у приподнятых тайлов. Сильный удар через диагональ поворота
- * влетает на горку на ~17 м/с, мяч отрывается на её выпуклом верху и летит над площадкой на высоте
- * до ~0,5 м над полом: обычный верх 0,3 его не держит, и мяч улетал за трассу.
- */
-const RAISED_WALL_TOP = 0.8
-
-/**
- * Бортики-боксы тайла, продлённые вверх до top (над полом тайла); визуальные бортики не меняются.
- * Бортик, который уже выше top, не трогаем.
- */
-function tallWalls(defs: ColliderDef[], top: number): ColliderDef[] {
-  return defs.map((d) => {
-    if (d.shape !== 'box' || d.material !== 'wall') return d
-    const bottom = d.position[1] - d.size[1] / 2
-    if (bottom + d.size[1] >= top) return d
-    const height = top - bottom
-    return {
-      ...d,
-      size: [d.size[0], height, d.size[2]],
-      position: [d.position[0], bottom + height / 2, d.position[2]],
-    }
-  })
-}
-
 export { LID_GAP }
 /**
  * Невидимый «потолок» над горкой и приподнятой площадкой (поле `lid`, core/ceiling.ts). Мяч держит
@@ -94,12 +63,6 @@ export { LID_GAP }
  * к склону (плейтест). Под ровным потолком мяч летит по своей траектории.
  */
 const rampLid = (profile: readonly SlopePoint[]) => FLOOR_TOP + profileTop(profile) + LID_GAP
-
-/** Толщина прежнего потолка-бокса: до неё поднимаются бортики горки. */
-const LID_T = 0.3
-
-/** Верх бортиков горки: мяч под потолком не вылетит вбок. */
-const rampLidTop = (profile: readonly SlopePoint[]) => rampLid(profile) + LID_T
 
 const profileTop = (profile: readonly SlopePoint[]) => profile[profile.length - 1]![1]
 
@@ -458,27 +421,33 @@ const triangleFill = (sign: 1 | -1): ColliderDef => ({
 export const RAISED = 0.5
 
 /**
- * Бортики горки вдоль z по обеим сторонам: по кускам профиля, каждый кусок — вертикальный бокс
- * от пола в начале куска (с запасом вниз) до ровного потолка горки: мяч, слетевший с гребня на спуске,
- * летит под потолком и не выпрыгивает вбок. Выше видимого бортика они невидимы, как у приподнятых тайлов.
+ * Бортики горки по обеим сторонам, по видимой высоте (невидимых продолжений нет: мяч, слетевший
+ * с гребня выше бортика, честно вылетает). На сторону два бокса во всю длину тайла: обычный бортик
+ * у подножия и наклонный, верх которого идёт по склону на высоте бортика (по прямой от подножия
+ * до гребня). Торцы у обоих только на краях тайла: из кусков по профилю мяч, скользящий вдоль
+ * бортика, цеплялся за стыки и застревал (плейтест «Финала Египта»). Нижний край наклонного бокса
+ * уходит под пол; у гребня его торец чуть заходит в соседнюю клетку, но выше катящегося мяча.
  */
-function slopeWalls(profile: readonly SlopePoint[], pieces = 5): ColliderDef[] {
-  const walls: ColliderDef[] = []
-  for (let i = 0; i < pieces; i++) {
-    const z0 = -0.5 + i / pieces
-    const z1 = z0 + 1 / pieces
-    const bottom = FLOOR_TOP + slopeRise(profile, z0) - 0.05
-    const top = rampLidTop(profile)
-    for (const side of [-1, 1]) {
-      walls.push({
-        shape: 'box',
-        size: [WALL_T, top - bottom, z1 - z0],
-        position: [side * (0.5 - WALL_T / 2), (top + bottom) / 2, (z0 + z1) / 2],
-        material: 'wall',
-      })
-    }
-  }
-  return walls
+function slopeWalls(profile: readonly SlopePoint[]): ColliderDef[] {
+  const rise = profile[profile.length - 1]![1] - profile[0]![1]
+  const angle = Math.atan2(rise, 1)
+  // Высота наклонного бокса: его низ у подножия доходит до пола.
+  const depth = WALL_TOP / Math.cos(angle)
+  const topMid = WALL_TOP + profile[0]![1] + rise / 2
+  return [-1, 1].flatMap((side) => [
+    wallX(side as 1 | -1),
+    {
+      shape: 'box',
+      size: [WALL_T, depth, 1 / Math.cos(angle)],
+      position: [
+        side * (0.5 - WALL_T / 2),
+        topMid - (depth / 2) * Math.cos(angle),
+        (depth / 2) * Math.sin(angle),
+      ],
+      rotation: [-angle, 0, 0],
+      material: 'wall',
+    } satisfies ColliderDef,
+  ])
 }
 
 /** Сплошной ромб `obstacle-diamond`: квадрат со стороной 0,351 м, повёрнутый на 45°. */
@@ -745,13 +714,13 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   // Приподнятые тайлы: обычная модель Kenney на высоте RAISED, без опор (плейтест 2026-11-30).
   'straight-raised': {
     model: model('straight'),
-    colliders: tallWalls([wallX(-1), wallX(1)], RAISED_WALL_TOP),
+    colliders: [wallX(-1), wallX(1)],
     lid: FLAT_LID,
     elevation: RAISED,
   },
   'corner-raised': {
     model: model('corner'),
-    colliders: tallWalls([wallX(1), wallZ(1)], RAISED_WALL_TOP),
+    colliders: [wallX(1), wallZ(1)],
     lid: FLAT_LID,
     elevation: RAISED,
   },
@@ -772,9 +741,7 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   'hole-round-raised': {
     model: model('hole-round'),
     partialFloor: true,
-    colliders: [
-      ...tallWalls([wallX(-1, -0.5, 0), wallX(1, -0.5, 0), ...roundEnd()], RAISED_WALL_TOP),
-    ],
+    colliders: [wallX(-1, -0.5, 0), wallX(1, -0.5, 0), ...roundEnd()],
     lid: FLAT_LID,
     hole: HOLE_CENTER,
     elevation: RAISED,
@@ -789,7 +756,7 @@ type V3 = readonly [number, number, number]
  * Верх бортиков-боксов сплайн-деталей: выше видимого, как у приподнятых тайлов. Мяч на ~25 м/с
  * отскакивал от бортика изгиба вверх на ~0,6 м и улетал за трассу поверх обычного бортика.
  */
-const TRACK_RAIL_TOP = RAISED_WALL_TOP
+const TRACK_RAIL_TOP = 0.8
 
 /**
  * Бортики сплайн-детали — боксы вдоль кромок пола (rails из track-meshes.ts), как у обычных тайлов:

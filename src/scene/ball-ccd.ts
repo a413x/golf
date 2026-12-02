@@ -10,11 +10,13 @@
  * скорости (на горке — вдоль склона). Пол (trimesh-сетка трассы, включая горки) из проверки исключён;
  * бортики, препятствия и края тоннелей — боксы, их шар задевает.
  *
- * Невидимые потолки над горкой и площадкой — в группе пола, но быстрый мяч слетает с гребня горки
- * прямо в них, и мягкая CCD пропускала его в потолок глубже центра. Поэтому, когда мяч летит вверх,
- * отдельно проверяем коллайдеры группы пола выше мяча — это только потолки. Только в полёте:
- * на полу жёсткая CCD срезает шаги о сетку, и мяч на выпуклом верху горки полз рывками.
- * Так же мяч, круто падающий в полёте, проверяется на пол под ним, сетки включая.
+ * Застревание: на горке жёсткая CCD у бортика упирается ещё и в поднимающийся пол и обрезает
+ * движение почти до нуля — мяч, ударенный в подъём под углом, стоял у бортика (плейтест «Финала
+ * Египта»). Если на прошлом шаге с жёсткой CCD мяч ехал в подъём, прошёл меньше STALL пути, не дойдя до бортика,
+ * из-за которого она включилась, и не отскочил (направление скорости почти то же), дальше по подъёму
+ * вместо жёсткой CCD работает мягкая с запасом до бортика: решатель заранее видит стенку. Мяч, честно остановленный у бортика, до него дошёл — у него CCD остаётся.
+ *
+ * Мяч, круто падающий в полёте, проверяется на пол под ним, сетки включая.
  */
 import type RAPIER from '@dimforge/rapier3d-compat'
 import { CCD_LID_PROBE_GROUPS, CCD_PROBE_GROUPS, isFloorCollider } from './collision-groups'
@@ -33,6 +35,14 @@ const SOFT_LOOKAHEAD = 1.2
  * мяч улетал за трассу). Подъёмы горок ведёт followRisingFloor, большой запас не нужен.
  */
 const SOFT_MAX = 0.03
+/** Доля пути за шаг, меньше которой мяч с жёсткой CCD считается застрявшим. */
+const STALL = 0.25
+/** Предел запаса мягкой CCD вместо застрявшей жёсткой, м. */
+const STALL_SOFT_MAX = 0.2
+/** Доля вертикальной скорости, с которой мяч считается едущим в подъём. */
+const CLIMB = 0.15
+/** Косинус угла между скоростями до и после шага: больше — мяч не отскочил. */
+const SAME_DIRECTION = 0.9
 /** Зазор под мячом, начиная с которого он считается летящим, м. */
 const AIR_GAP = 0.01
 
@@ -50,6 +60,29 @@ export function createBallCcd(rapier: Rapier, radius: number): BallCcd {
     down.origin = p
     return !world.castRay(down, radius + AIR_GAP, true, undefined, undefined, undefined, body)
   }
+  /** Прошлый шаг: положение, скорость и была ли жёсткая CCD. */
+  const last = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ccd: false, wall: Infinity }
+  /** wall — путь до бортика впереди, из-за которого включена жёсткая CCD (Infinity — без бортика). */
+  const remember = (p: RAPIER.Vector, v: RAPIER.Vector, ccd: boolean, wall = Infinity) => {
+    Object.assign(last, { x: p.x, y: p.y, z: p.z, vx: v.x, vy: v.y, vz: v.z, ccd, wall })
+    return ccd
+  }
+  /** Мяч на прошлом шаге уже ехал на мягкой CCD вместо застрявшей жёсткой. */
+  let unstuck = false
+  /** Мяч на прошлом шаге с жёсткой CCD почти не сдвинулся и не отскочил. */
+  const stalled = (p: RAPIER.Vector, v: RAPIER.Vector, dt: number) => {
+    if (!last.ccd) return false
+    const lastSpeed = Math.hypot(last.vx, last.vy, last.vz)
+    // Только на подъёме: на ровном полу у бортика CCD нужна всегда (пробивание, отскок).
+    if (last.vy < CLIMB * lastSpeed) return false
+    const moved = Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z)
+    if (moved >= lastSpeed * dt * STALL) return false
+    // Дошёл до бортика — его остановила CCD у стенки, это не застревание.
+    if (moved + radius / 2 >= last.wall) return false
+    const speed = Math.hypot(v.x, v.y, v.z)
+    const dot = v.x * last.vx + v.y * last.vy + v.z * last.vz
+    return speed > 0 && dot > SAME_DIRECTION * speed * lastSpeed
+  }
   return {
     update(world, body, dt) {
       const v = body.linvel()
@@ -59,7 +92,7 @@ export function createBallCcd(rapier: Rapier, radius: number): BallCcd {
       if (speed * dt < radius / 2) {
         if (body.isCcdEnabled()) body.enableCcd(false)
         if (body.softCcdPrediction() !== 0) body.setSoftCcdPrediction(0)
-        return false
+        return remember(body.translation(), v, false)
       }
       const p = body.translation()
       const hit = world.castShape(
@@ -80,30 +113,10 @@ export function createBallCcd(rapier: Rapier, radius: number): BallCcd {
         // Сетки бортиков сплайн-деталей (обычная группа) проверка видит; сетки пола — нет.
         (c) => !c.isSensor() && !(c.shape.type === rapier.ShapeType.TriMesh && isFloorCollider(c)),
       )
-      const lid =
-        hit === null && v.y > 0 && airborne(world, body, p)
-          ? world.castShape(
-              { x: p.x, y: p.y + SKIN, z: p.z },
-              rot,
-              { x: v.x / speed, y: v.y / speed, z: v.z / speed },
-              probe,
-              0,
-              speed * dt * LOOKAHEAD + radius,
-              true,
-              undefined,
-              CCD_LID_PROBE_GROUPS,
-              undefined,
-              body,
-              (c) =>
-                !c.isSensor() &&
-                c.shape.type !== rapier.ShapeType.TriMesh &&
-                c.translation().y > p.y + radius,
-            )
-          : null
       // Падающий мяч: пол впереди (группа FLOOR, сетки тоже). Сорвавшийся с верха петли мяч падал
       // на сетку пола сплайн-детали и проходил её насквозь: боксов-страховки под ней нет.
       const landing =
-        hit === null && lid === null && v.y < -speed / 2 && airborne(world, body, p)
+        hit === null && v.y < -speed / 2 && airborne(world, body, p)
           ? world.castShape(
               { x: p.x, y: p.y, z: p.z },
               rot,
@@ -119,14 +132,23 @@ export function createBallCcd(rapier: Rapier, radius: number): BallCcd {
               (c) => !c.isSensor(),
             )
           : null
-      const need = hit !== null || lid !== null || landing !== null
+      // Застрял на подъёме у бортика — дальше по подъёму едет на мягкой CCD, пока бортик рядом.
+      unstuck =
+        hit !== null && landing === null && v.y >= CLIMB * speed && (unstuck || stalled(p, v, dt))
+      const need = !unstuck && (hit !== null || landing !== null)
       if (body.isCcdEnabled() !== need) body.enableCcd(need)
       // Без стенки впереди — мягкая CCD: Rapier заранее видит подъём горки, и быстрый мяч не
       // проваливается в его начало (иначе решатель выбрасывал его вверх). У стенки мягкая CCD
       // выключена: она гасила отскок, там работает жёсткая.
-      const soft = need ? 0 : Math.min(speed * dt * SOFT_LOOKAHEAD, SOFT_MAX)
+      // Вместо застрявшей жёсткой — мягкая с запасом до бортика: решатель заранее видит его
+      // и не даёт мячу войти в него (жёсткая на вогнутом склоне упиралась в пол).
+      const soft = need
+        ? 0
+        : unstuck && hit
+          ? Math.min(hit.time_of_impact + speed * dt, STALL_SOFT_MAX)
+          : Math.min(speed * dt * SOFT_LOOKAHEAD, SOFT_MAX)
       if (body.softCcdPrediction() !== soft) body.setSoftCcdPrediction(soft)
-      return need
+      return remember(p, v, need, hit ? hit.time_of_impact : Infinity)
     },
   }
 }

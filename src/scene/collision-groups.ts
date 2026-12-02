@@ -1,8 +1,7 @@
 /**
  * Группы столкновений Rapier (InteractionGroups: членство в старших 16 битах, фильтр в младших).
  * Пол трассы — сетка, страховочные боксы, горки, пол и стакан лунки — в группе FLOOR: мяч с ним
- * сталкивается как обычно, а проверочный шар адаптивной CCD (ball-ccd.ts) его не видит — кроме
- * потолков над горкой, когда мяч летит вверх.
+ * сталкивается как обычно, а проверочный шар адаптивной CCD (ball-ccd.ts) его не видит.
  */
 const FLOOR_BIT = 1 << 1
 const DEFAULT_BIT = 1 << 0
@@ -17,10 +16,7 @@ export const FLOOR_COLLISION_GROUPS = (FLOOR_BIT << 16) | ALL
 /** Запрос проверочного шара CCD: видит всех, кто состоит в обычной группе, то есть всё, кроме пола. */
 export const CCD_PROBE_GROUPS = (DEFAULT_BIT << 16) | DEFAULT_BIT
 
-/**
- * Второй запрос проверочного шара — только группа FLOOR: из неё ball-ccd.ts берёт невидимые
- * потолки над горкой и площадкой (коллайдеры выше мяча), когда мяч летит вверх.
- */
+/** Запрос проверочного шара с группой FLOOR: ball-ccd.ts ищет пол под круто падающим мячом. */
 export const CCD_LID_PROBE_GROUPS = (DEFAULT_BIT << 16) | FLOOR_BIT
 
 /**
@@ -34,6 +30,12 @@ export function collisionGroupsFor(material: 'green' | 'wall' | undefined): numb
   return material === 'wall' ? DEFAULT_COLLISION_GROUPS : FLOOR_COLLISION_GROUPS
 }
 
-/** Коллайдер в группе FLOOR (пол трассы и сетки пола сплайн-деталей). */
-export const isFloorCollider = (c: { collisionGroups(): number }) =>
-  ((c.collisionGroups() >>> 16) & FLOOR_BIT) !== 0
+/**
+ * Коллайдер пола (пол трассы и сетки пола сплайн-деталей): в группе FLOOR и не в обычной. Бортики
+ * состоят во всех группах, FLOOR включая: проверка одного бита FLOOR считала полом и сетки бортиков,
+ * и проверочный шар CCD их не видел — мяч проходил сквозь бортик горки.
+ */
+export const isFloorCollider = (c: { collisionGroups(): number }) => {
+  const member = c.collisionGroups() >>> 16
+  return (member & FLOOR_BIT) !== 0 && (member & DEFAULT_BIT) === 0
+}

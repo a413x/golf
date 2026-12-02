@@ -9,7 +9,6 @@ import {
   floorHeightAt,
   FLOOR_TOP,
   LEVEL_STEP,
-  LEVEL_WALL_TOP,
   parseTileType,
   tileAtCell,
   tileDefOf,
@@ -29,19 +28,17 @@ const level = (tiles: ReturnType<typeof t>[]) =>
   })
 
 describe('этажи', () => {
-  it('тип с этажом: подъём и высокие бортики', () => {
+  it('тип с этажом: подъём, бортики как у тайла', () => {
     expect(parseTileType('straight@2')).toEqual({ base: 'straight', level: 2, raised: true })
     expect(parseTileType('straight')).toEqual({ base: 'straight', level: 0, raised: false })
-    // `@0`: на земле, с высокими бортиками, без потолка.
+    // `@0`: на земле, без потолка.
     const ground = tileDefOf(TILE_CATALOG, 'skew-corner@0')!
     expect(ground.elevation ?? 0).toBe(0)
     expect(ground.lid).toBeUndefined()
     const def = tileDefOf(TILE_CATALOG, 'straight@2')!
     expect(def.elevation).toBeCloseTo(2 * LEVEL_STEP)
-    for (const c of def.colliders) {
-      if (c.shape === 'box' && c.material === 'wall')
-        expect(c.position[1] + c.size[1] / 2).toBeCloseTo(LEVEL_WALL_TOP)
-    }
+    // Бортики — как у тайла каталога, без невидимых продолжений.
+    expect(def.colliders).toEqual(TILE_CATALOG['straight']!.colliders)
     // Невидимый потолок над дорожкой — низко над полом, ниже следующего этажа.
     expect(def.lid).toBeGreaterThan(0)
     expect(def.lid).toBeLessThan(2 * LEVEL_STEP)

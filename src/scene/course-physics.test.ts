@@ -247,6 +247,9 @@ describe('бортики держат удар максимальной силы
     )
     .filter((l) => l.tiles.every((t) => tileDefOf(TILE_CATALOG, t.type)!.colliders.some(isWall)))
 
+  /** Центр мяча над полом, при котором он перелетает бортик (верх бортика 0,24 над полом), м. */
+  const OVER_WALL = 0.2
+
   it.each(levels.map((l) => [l.id, l] as const))(
     '%s: мяч не вылетает сквозь бортики ни в одном направлении',
     (_id, level) => {
@@ -259,11 +262,22 @@ describe('бортики держат удар максимальной силы
         const a = degToRad(deg)
         const v = C.shot.maxSpeed
         ball.setLinvel({ x: Math.sin(a) * v, y: 0, z: Math.cos(a) * v }, true)
-        for (let i = 0; i < 240; i++) step()
+        // Высота мяча над полом, когда он покинул клетки трассы: выше бортика — честный вылет
+        // (невидимых продолжений бортиков нет), ниже — пролетел сквозь бортик.
+        let exitLift: number | null = null
+        let last: { y: number; floor: number } | null = null
+        for (let i = 0; i < 240; i++) {
+          step()
+          const q = ball.translation()
+          const floor = floorHeightAt(course, q.x, q.z, q.y)
+          if (floor !== null) last = { y: q.y, floor }
+          else if (exitLift === null && last) exitLift = last.y - last.floor
+        }
         const p = ball.translation()
         // В стакане лунки центр мяча ниже нуля — это попадание, а не вылет.
         const out = p.y < -0.3 || p.x < min[0] || p.x > max[0] || p.z < min[2] || p.z > max[2]
-        if (out) lost.push(deg)
+        const overWall = exitLift !== null && exitLift > OVER_WALL
+        if (out && !overWall) lost.push(deg)
       }
       expect(lost, `мяч вылетел при ударе под углами ${lost.join(', ')}°`).toEqual([])
     },

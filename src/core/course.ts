@@ -521,19 +521,13 @@ export function tileDefOf(
   const def = catalog[base]
   if (!def || !Number.isInteger(level) || level < 0) return undefined
   if (!raised) return def
-  // На этаже бортики невидимо выше, как у приподнятых тайлов: мяч, слетевший с гребня горки,
-  // иначе перелетал низкие бортики и падал с этажа.
-  // И невидимый потолок над дорожкой (как у приподнятых тайлов): с гребня горки мяч на большой
-  // скорости взмывает, а бортики этажа держат только сбоку. Потолок односторонний (core/ceiling.ts).
-  if (def.slope || def.track)
-    return { ...def, elevation: (def.elevation ?? 0) + level * LEVEL_STEP }
+  // Невидимый потолок над дорожкой (как у приподнятых тайлов): с гребня горки мяч на большой
+  // скорости взмывает. Потолок односторонний (core/ceiling.ts). Бортики — обычной высоты: мяч,
+  // слетевший с гребня выше бортика, честно вылетает (невидимые продолжения убраны, плейтест).
+  const elevation = (def.elevation ?? 0) + level * LEVEL_STEP
   const walled = def.colliders.some((c) => c.material === 'wall')
-  return {
-    ...def,
-    colliders: def.colliders.map(tallWall),
-    elevation: (def.elevation ?? 0) + level * LEVEL_STEP,
-    ...(walled && level > 0 ? { lid: FLOOR_TOP + LID_GAP } : {}),
-  }
+  if (def.slope || def.track || !walled || level === 0) return { ...def, elevation }
+  return { ...def, elevation, lid: FLOOR_TOP + LID_GAP }
 }
 
 /**
@@ -545,22 +539,6 @@ export const LID_GAP = 0.16
 /** Полуразмеры потолка тайла в плане: между бортиками и на всю длину клетки. */
 const LID_HALF_X = 0.4
 const LID_HALF_Z = 0.5
-
-/** Верх бортиков тайлов на этаже, м над основанием тайла. */
-export const LEVEL_WALL_TOP = 0.8
-
-/** Бокс-бортик, продлённый вверх до LEVEL_WALL_TOP (если он ниже). */
-function tallWall(c: ColliderDef): ColliderDef {
-  if (c.shape !== 'box' || c.material !== 'wall') return c
-  const bottom = c.position[1] - c.size[1] / 2
-  if (bottom + c.size[1] >= LEVEL_WALL_TOP) return c
-  const height = LEVEL_WALL_TOP - bottom
-  return {
-    ...c,
-    size: [c.size[0], height, c.size[2]],
-    position: [c.position[0], bottom + height / 2, c.position[2]],
-  }
-}
 
 /**
  * Тайл, который занимает клетку: на этаже level, а без него — нижний (обычно в клетке один тайл).

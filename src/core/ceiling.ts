@@ -44,7 +44,8 @@ function under(c: PlacedCeiling, p: XYZ): boolean {
 
 /**
  * Скорость мяча перед шагом физики с учётом потолков: если за шаг верх мяча поднялся бы выше
- * низа потолка, мяч ударяется о потолок (отскок вниз, трение). null — потолок мяч не держит.
+ * низа потолка, подъём урезается до потолка, а мяч, уже касающийся его, ударяется о потолок
+ * (отскок вниз, трение). null — потолок мяч не держит.
  */
 export function capCeiling(
   ceilings: readonly PlacedCeiling[],
@@ -56,12 +57,19 @@ export function capCeiling(
 ): XYZ | null {
   if (v.y <= 0) return null
   const top = p.y + radius
+  const next = { x: p.x + v.x * dt, y: p.y, z: p.z + v.z * dt }
   for (const c of ceilings) {
     if (!under(c, p)) continue
     // Мяч выше низа потолка — прилетел сбоку или сверху: этот потолок его не держит.
     if (top > c.y + TOUCH) continue
     if (top + v.y * dt <= c.y) continue
-    return bounce(v, surface)
+    // За шаг мяч уйдёт из-под этого потолка (на стыке горок) — его держит уже соседний.
+    if (!under(c, next)) continue
+    // Касается — удар о потолок; ещё нет — подъём урезается до потолка, без удара: на подъёме
+    // скорость вверх задаёт followRisingFloor, и ранний удар тормозил мяч и вдавливал его в склон.
+    const gap = c.y - top
+    if (gap <= TOUCH) return bounce(v, surface)
+    return { x: v.x, y: gap / dt, z: v.z }
   }
   return null
 }
