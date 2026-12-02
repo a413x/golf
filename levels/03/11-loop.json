@@ -13,9 +13,12 @@
     { "type": "loop", "cell": [0, 4], "rot": 0 },
     { "type": "straight", "cell": [-1, 4], "rot": 0 },
     { "type": "straight", "cell": [-1, 5], "rot": 0 },
-    { "type": "skew-corner", "cell": [-1, 6], "rot": 0 },
-    { "type": "straight", "cell": [-2, 6], "rot": 90 },
-    { "type": "hole-round", "cell": [-3, 6], "rot": 270 }
+    { "type": "straight", "cell": [-1, 6], "rot": 0 },
+    { "type": "straight", "cell": [-1, 7], "rot": 0 },
+    { "type": "straight", "cell": [-1, 8], "rot": 0 },
+    { "type": "skew-corner", "cell": [-1, 9], "rot": 0 },
+    { "type": "straight", "cell": [-2, 9], "rot": 90 },
+    { "type": "hole-round", "cell": [-3, 9], "rot": 270 }
   ],
   "elements": [
     { "kind": "booster", "cell": [0, 2], "dir": 0, "targetSpeed": 12 },
