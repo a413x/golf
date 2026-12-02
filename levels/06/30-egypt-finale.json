@@ -2,7 +2,7 @@
   "version": 1,
   "id": "30-egypt-finale",
   "name": "Финал Египта",
-  "par": 4,
+  "par": 3,
   "strokeLimit": 9,
   "start": { "cell": [0, 0] },
   "tiles": [

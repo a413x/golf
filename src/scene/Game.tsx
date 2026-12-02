@@ -215,7 +215,6 @@ export function Game() {
                 floorAt={floorAt}
                 loops={course.loops}
                 barrels={course.barrels}
-                ceilings={course.ceilings}
                 onStopped={onStopped}
                 onOut={onOut}
               />

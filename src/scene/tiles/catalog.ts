@@ -9,7 +9,7 @@
 import type { ColliderDef } from '../../core/colliders'
 import { DEFAULT_PHYSICS_CONFIG } from '../../core/physics-config'
 import { TRACK_MESHES } from './track-meshes'
-import { FLOOR_TOP, LID_GAP, type CourseTileDef, type SlopePoint } from '../../core/course'
+import { FLOOR_TOP, type CourseTileDef, type SlopePoint } from '../../core/course'
 
 const WALL_TOP = 0.3
 const WALL_T = 0.1
@@ -50,24 +50,6 @@ function roundEnd(segments = 10): ColliderDef[] {
     } satisfies ColliderDef
   })
 }
-
-export { LID_GAP }
-/**
- * Невидимый «потолок» над горкой и приподнятой площадкой (поле `lid`, core/ceiling.ts). Мяч держит
- * скорость на подъёме и на большой скорости отрывается на выпуклом верху горки: без потолка сильный
- * удар улетал за трассу. Потолок держит только мяч, поднимающийся под ним снизу.
- *
- * Потолок над горкой — ровный, на высоте потолка площадки (верх профиля + LID_GAP), а не вдоль
- * склона. На подъёме он так же ловит мяч, слетевший с гребня. Потолок вдоль склона на спуске
- * мешал: быстрый мяч честно взлетает с гребня, бился о потолок, терял скорость и «прилипал»
- * к склону (плейтест). Под ровным потолком мяч летит по своей траектории.
- */
-const rampLid = (profile: readonly SlopePoint[]) => FLOOR_TOP + profileTop(profile) + LID_GAP
-
-const profileTop = (profile: readonly SlopePoint[]) => profile[profile.length - 1]![1]
-
-/** Потолок над ровным приподнятым тайлом. */
-const FLAT_LID = FLOOR_TOP + LID_GAP
 
 const model = (name: string) => `models/kenney/${name}.glb`
 const HOLE_CENTER = { position: [0, FLOOR_TOP, 0] as const }
@@ -506,7 +488,6 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   ramp: {
     model: model('ramp'),
     colliders: slopeWalls(RAMP_PROFILE),
-    lid: rampLid(RAMP_PROFILE),
     slope: RAMP_PROFILE,
   },
   /** Трамплин: клин посередине клетки, взлёт в сторону +z. */
@@ -715,26 +696,22 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   'straight-raised': {
     model: model('straight'),
     colliders: [wallX(-1), wallX(1)],
-    lid: FLAT_LID,
     elevation: RAISED,
   },
   'corner-raised': {
     model: model('corner'),
     colliders: [wallX(1), wallZ(1)],
-    lid: FLAT_LID,
     elevation: RAISED,
   },
   /** Приподнятые тайлы без бортиков (Kenney `open`, `hole-open`): с них мяч может упасть. */
   'open-raised': {
     model: model('open'),
     colliders: [],
-    lid: FLAT_LID,
     elevation: RAISED,
   },
   'hole-open-raised': {
     model: model('hole-open'),
     colliders: [],
-    lid: FLAT_LID,
     hole: HOLE_CENTER,
     elevation: RAISED,
   },
@@ -742,7 +719,6 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
     model: model('hole-round'),
     partialFloor: true,
     colliders: [wallX(-1, -0.5, 0), wallX(1, -0.5, 0), ...roundEnd()],
-    lid: FLAT_LID,
     hole: HOLE_CENTER,
     elevation: RAISED,
   },

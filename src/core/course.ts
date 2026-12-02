@@ -6,7 +6,6 @@
  * вокруг вертикали, как rotation.y в three (против часовой стрелки при взгляде сверху).
  */
 import type { PlacedBarrel } from './barrel'
-import type { PlacedCeiling } from './ceiling'
 import type { PlacedLoop } from './loop'
 import type { ColliderDef, TileDef } from './colliders'
 import type { Level } from './level-schema'
@@ -54,11 +53,6 @@ export interface CourseTileDef extends TileDef {
    * (приподнятые тайлы стоят на опорах). По умолчанию 0.
    */
   elevation?: number
-  /**
-   * Невидимый потолок над тайлом (core/ceiling.ts): высота его низа над основанием тайла, м.
-   * Держит только мяч, поднимающийся под ним снизу.
-   */
-  lid?: number
   /**
    * Горка: пол поднимается вдоль локальной z по профилю (точки по возрастанию z от −0,5 до 0,5,
    * подъём на краях — 0 и высота горки). Пол горки входит в общую сетку floorMesh,
@@ -200,8 +194,6 @@ export interface Course {
   trackWalls: number[]
   /** Бочки трассы (core/barrel.ts). */
   barrels: PlacedBarrel[]
-  /** Невидимые потолки над тайлами (core/ceiling.ts). */
-  ceilings: PlacedCeiling[]
   /** Петли трассы: начало модели и поворот (core/loop.ts). */
   loops: PlacedLoop[]
   holes: PlacedHole[]
@@ -501,10 +493,8 @@ export const LEVEL_STEP = 0.5
 export const STACK_MIN_LEVELS = 2
 
 /**
- * Тип тайла без этажа и этаж: `straight@2` → { base: 'straight', level: 2, raised: true }. Этаж,
- * записанный явно, даёт тайлу высокие бортики (raised), на этаже выше земли — и потолок. `@0` — тайл
- * на земле с высокими бортиками без потолка: у подножия спуска быстрый мяч иначе перелетал низкие
- * бортики поворота, а на крыше потолка оставался лежать.
+ * Тип тайла без этажа и этаж: `straight@2` → { base: 'straight', level: 2, raised: true }
+ * (raised — этаж записан явно). `@0` — тайл на земле, как без суффикса.
  */
 export function parseTileType(type: string): { base: string; level: number; raised: boolean } {
   const at = type.lastIndexOf('@')
@@ -521,24 +511,10 @@ export function tileDefOf(
   const def = catalog[base]
   if (!def || !Number.isInteger(level) || level < 0) return undefined
   if (!raised) return def
-  // Невидимый потолок над дорожкой (как у приподнятых тайлов): с гребня горки мяч на большой
-  // скорости взмывает. Потолок односторонний (core/ceiling.ts). Бортики — обычной высоты: мяч,
-  // слетевший с гребня выше бортика, честно вылетает (невидимые продолжения убраны, плейтест).
-  const elevation = (def.elevation ?? 0) + level * LEVEL_STEP
-  const walled = def.colliders.some((c) => c.material === 'wall')
-  if (def.slope || def.track || !walled || level === 0) return { ...def, elevation }
-  return { ...def, elevation, lid: FLOOR_TOP + LID_GAP }
+  // Бортики и всё остальное — как у тайла каталога: ни невидимых продолжений бортиков, ни потолка
+  // (плейтест: мяч, слетевший с гребня, честно вылетает, а взлетающий с подъёма — взлетает).
+  return { ...def, elevation: (def.elevation ?? 0) + level * LEVEL_STEP }
 }
-
-/**
- * Низ невидимого потолка над полом приподнятых тайлов и тайлов этажей, м: мяч (диаметр 0,1)
- * может чуть подскочить на гребне, но не улететь.
- */
-export const LID_GAP = 0.16
-
-/** Полуразмеры потолка тайла в плане: между бортиками и на всю длину клетки. */
-const LID_HALF_X = 0.4
-const LID_HALF_Z = 0.5
 
 /**
  * Тайл, который занимает клетку: на этаже level, а без него — нижний (обычно в клетке один тайл).
@@ -568,7 +544,6 @@ export function buildCourse(
   const holes: PlacedHole[] = []
   const trackFloor: number[] = []
   const barrels: PlacedBarrel[] = []
-  const ceilings: PlacedCeiling[] = []
   const trackWalls: number[] = []
   const loops: PlacedLoop[] = []
   /** Боксы-страховка вокруг проёмов тайлов `gap`. */
@@ -616,16 +591,6 @@ export function buildCourse(
       covers,
     }
     tiles.push(placed)
-    if (def.lid !== undefined) {
-      ceilings.push({
-        x: position[0],
-        z: position[2],
-        yaw,
-        halfX: LID_HALF_X,
-        halfZ: LID_HALF_Z,
-        y: lift + def.lid,
-      })
-    }
 
     if (def.track) {
       placed.track = true
@@ -733,7 +698,6 @@ export function buildCourse(
     floorMesh: { vertices: mesh.vertices, indices: mesh.indices },
     trackFloor,
     barrels,
-    ceilings,
     trackWalls,
     loops,
     holes,

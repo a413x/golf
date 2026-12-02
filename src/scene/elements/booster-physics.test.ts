@@ -22,7 +22,7 @@ import { LevelSchema } from '../../core/level-schema'
 import { levelFiles } from '../../core/levels'
 import { DEFAULT_PHYSICS_CONFIG as C } from '../../core/physics-config'
 import { makeCourseWorld, type TestWorld } from '../test-world'
-import { LID_GAP, RAISED, TILE_CATALOG } from '../tiles/catalog'
+import { RAISED, TILE_CATALOG } from '../tiles/catalog'
 
 const R = C.ball.radius
 /** Допустимый зазор между мячом и полом при качении, м (как в course-physics.test.ts). */
@@ -240,13 +240,12 @@ describe('стыки горки с ровным полом (N-21)', () => {
     )
   })
 
-  // Быстрый мяч честно взлетает на выпуклом верху; невидимый потолок (LID_GAP над полом)
-  // не даёт ему улететь за трассу. На большой скорости мяч на шаг заходит в толстый потолок,
-  // но его центр остаётся ниже низа потолка: насквозь мяч не пройдёт.
-  it.each([5.5, 10, 15, 20, 25])('вверх %d м/с: мяч не поднимается выше потолка', (speed) => {
+  // Быстрый мяч взлетает с выпуклого верха горки, как с трамплина: невидимого потолка нет
+  // (плейтест: мяч «прижимался к полу»), сильный удар может улететь за трассу — это аут.
+  it.each([10, 15, 20, 25])('вверх %d м/с: мяч взлетает с гребня', (speed) => {
     const { worst, where } = maxGap(-0.9, -speed, -3.4, -1.2)
-    expect(worst, `зазор ${(worst * 1000).toFixed(1)} мм у x=${where.toFixed(2)}`).toBeLessThan(
-      LID_GAP - R,
+    expect(worst, `зазор ${(worst * 1000).toFixed(1)} мм у x=${where.toFixed(2)}`).toBeGreaterThan(
+      0.1,
     )
   })
 

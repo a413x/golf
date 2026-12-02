@@ -11,6 +11,10 @@
  * Геометрия петли (снята с модели, координаты модели: вход в начале координат, дорожка вдоль +z):
  * окружность в плоскости yz с центром на высоте LOOP.centerY над z = 0, по ходу петли дорожка
  * смещается по x от 0 до −1 (на соседнюю полосу).
+ *
+ * Мяч сохраняет траекторию: его смещение от середины полосы и скорость вбок при въезде остаются,
+ * в петле он смещается вбок с этой скоростью и отскакивает от краёв дорожки (LOOP.laneHalf).
+ * Раньше мяч при въезде переставлялся на середину полосы — заметный рывок.
  */
 import type { XYZ } from './ball-motion'
 import { FLOOR_TOP, rotateY } from './course'
@@ -27,6 +31,10 @@ export const LOOP = {
   entry: { halfX: 0.38, zBack: 0.35, zFront: 0.08, maxHop: 0.8 },
   /** Минимальная скорость въезда вдоль петли, м/с: медленный мяч просто катится по полу. */
   minSpeed: 2,
+  /** Наибольшее смещение центра мяча от середины дорожки в петле, м (до бортиков). */
+  laneHalf: 0.33,
+  /** Отскок от края дорожки в петле. */
+  edgeRestitution: 0.5,
 } as const
 
 /** Петля трассы: начало модели (мир) и поворот. */
@@ -44,17 +52,21 @@ export interface LoopRide {
   dir: 1 | -1
   /** Скорость вдоль дуги, м/с. */
   speed: number
+  /** Смещение мяча вбок (по x петли) от середины дорожки, м. */
+  offset: number
+  /** Скорость вбок (по x петли), м/с. */
+  drift: number
 }
 
 export type LoopStep =
   | { kind: 'ride'; ride: LoopRide; position: XYZ; velocity: XYZ }
   | { kind: 'release'; position: XYZ; velocity: XYZ }
 
-/** Положение центра мяча и касательная в петле при угле theta (мир). */
-function pose(loop: PlacedLoop, theta: number, ballRadius: number) {
+/** Положение центра мяча и касательная в петле при угле theta и смещении вбок offset (мир). */
+function pose(loop: PlacedLoop, theta: number, ballRadius: number, offset = 0) {
   const r = LOOP.floorRadius - ballRadius
   const local: Vec3 = [
-    (LOOP.shiftX * theta) / (Math.PI * 2),
+    (LOOP.shiftX * theta) / (Math.PI * 2) + offset,
     LOOP.centerY - r * Math.cos(theta),
     r * Math.sin(theta),
   ]
@@ -92,16 +104,22 @@ export function enterLoop(
       [p.x - loop.origin[0], p.y - loop.origin[1], p.z - loop.origin[2]],
       -loop.yaw,
     )
-    const [, , vz] = rotateY([v.x, v.y, v.z], -loop.yaw)
+    const [vx, , vz] = rotateY([v.x, v.y, v.z], -loop.yaw)
     const e = LOOP.entry
     // Подпрыгнувший мяч (отскок от бортика на скорости) тоже ведётся: иначе он влетал в петлю
     // по физике сетки и проваливался.
     if (ly > 0.063 + ballRadius + LOOP.entry.maxHop) continue
-    const speed = Math.hypot(v.x, v.y, v.z)
+    // Скорость вдоль дуги — без боковой: та сохраняется отдельно (drift).
+    const speed = Math.hypot(v.y, vz)
     const reach = Math.abs(vz) * dt * 1.5
+    const ride = (theta: number, dir: 1 | -1): LoopRide => {
+      const lane = (LOOP.shiftX * theta) / (Math.PI * 2)
+      const offset = Math.max(-LOOP.laneHalf, Math.min(LOOP.laneHalf, lx - lane))
+      return { loop, theta, dir, speed, offset, drift: vx }
+    }
     // Вход: полоса x = 0, перед петлёй (z ≤ 0), движется вперёд.
     if (Math.abs(lx) <= e.halfX && lz >= -e.zBack && lz <= e.zFront + reach && vz >= LOOP.minSpeed)
-      return { loop, theta: Math.max(lz, 0) / r, dir: 1, speed }
+      return ride(Math.max(lz, 0) / r, 1)
     // Выход задом наперёд: полоса x = shiftX, за петлёй (z ≥ 0), движется назад.
     if (
       Math.abs(lx - LOOP.shiftX) <= e.halfX &&
@@ -109,7 +127,7 @@ export function enterLoop(
       lz >= -e.zFront - reach &&
       vz <= -LOOP.minSpeed
     )
-      return { loop, theta: Math.PI * 2 - Math.max(-lz, 0) / r, dir: -1, speed }
+      return ride(Math.PI * 2 - Math.max(-lz, 0) / r, -1)
   }
   return null
 }
@@ -165,11 +183,19 @@ export function rideLoop(
 ): LoopStep {
   const r = LOOP.floorRadius - ballRadius
   const { theta, dir } = ride
+  // Вбок мяч движется со своей скоростью и отскакивает от краёв дорожки.
+  let offset = ride.offset + ride.drift * dt
+  let drift = ride.drift
+  if (Math.abs(offset) > LOOP.laneHalf) {
+    offset = Math.sign(offset) * LOOP.laneHalf
+    if (Math.sign(drift) === Math.sign(offset)) drift = -drift * LOOP.edgeRestitution
+  }
+  const [sideX, , sideZ] = rotateY([drift, 0, 0], ride.loop.yaw)
   // Касательная составляющая гравитации тормозит подъём и разгоняет спуск (с учётом направления).
   let speed = ride.speed - dir * gravity * Math.sin(theta) * dt - rollingDecel * dt
   // Держит ли пол: прижимающая сила v²/r + g·cos θ ≥ 0.
   if (speed <= 0 || speed * speed < -gravity * r * Math.cos(theta)) {
-    const { position, tangent } = pose(ride.loop, theta, ballRadius)
+    const { position, tangent } = pose(ride.loop, theta, ballRadius, offset)
     const s = Math.max(speed, 0) * dir
     // Сорвавшийся мяч летит внутри петли и падает на её пол — а дорожка по ходу петли смещается
     // вбок, и мяч, летящий прямо, падал мимо пола: на бортики между полосами внизу или за край
@@ -195,18 +221,18 @@ export function rideLoop(
   const next = theta + (dir * speed * dt) / pose(ride.loop, theta, ballRadius).pathPerRad
   const end = dir === 1 ? Math.PI * 2 : 0
   if ((dir === 1 && next >= end) || (dir === -1 && next <= end)) {
-    // На выезде — ровно по центру полосы и строго вдоль неё: у касательной петли есть составляющая
-    // вбок (смещение на соседнюю полосу), с ней мяч уходил к бортику и мимо следующего въезда.
-    const { position } = pose(ride.loop, end, ballRadius)
+    // На выезде — вдоль полосы, со своим смещением и скоростью вбок: составляющую касательной петли
+    // вбок (смещение на соседнюю полосу) не добавляем — с ней мяч уходил к бортику и мимо въезда.
+    const { position } = pose(ride.loop, end, ballRadius, offset)
     const [ax, , az] = rotateY([0, 0, Math.max(speed, 0) * dir], ride.loop.yaw)
-    return { kind: 'release', position, velocity: { x: ax, y: 0, z: az } }
+    return { kind: 'release', position, velocity: { x: ax + sideX, y: 0, z: az + sideZ } }
   }
-  const { position, tangent } = pose(ride.loop, next, ballRadius)
+  const { position, tangent } = pose(ride.loop, next, ballRadius, offset)
   const s = speed * dir
   return {
     kind: 'ride',
-    ride: { ...ride, theta: next, speed },
+    ride: { ...ride, theta: next, speed, offset, drift },
     position,
-    velocity: { x: tangent.x * s, y: tangent.y * s, z: tangent.z * s },
+    velocity: { x: tangent.x * s + sideX, y: tangent.y * s, z: tangent.z * s + sideZ },
   }
 }

@@ -23,7 +23,6 @@ import { createBallCcd } from './ball-ccd'
 import { createWallHopGuard } from './wall-hop'
 import { createLoopRider } from './loop-rider'
 import { constrainBarrel, type PlacedBarrel } from '../core/barrel'
-import { capCeiling, pullUnderCeiling, type PlacedCeiling } from '../core/ceiling'
 import type { PlacedLoop } from '../core/loop'
 import { usePhysicsConfig } from './usePhysicsConfig'
 
@@ -38,8 +37,6 @@ interface BallProps {
   loops: readonly PlacedLoop[]
   /** Бочки трассы: пол и бортики формулой (core/barrel.ts). */
   barrels: readonly PlacedBarrel[]
-  /** Невидимые потолки над тайлами (core/ceiling.ts). */
-  ceilings: readonly PlacedCeiling[]
   /** Мяч остановился после удара. steps — сколько шагов физики он катился. */
   onStopped: (position: Vec3, steps: number) => void
   /** Мяч упал ниже killY. */
@@ -48,15 +45,6 @@ interface BallProps {
 
 const ZERO = { x: 0, y: 0, z: 0 }
 
-/** Потолок — поверхность газона: трение с мячом по правилу Min, отскок по Max (как у коллайдеров). */
-function ceilingSurface(ball: { friction: number }) {
-  const { surface } = getPhysicsConfig()
-  return {
-    restitution: surface.greenRestitution,
-    friction: Math.min(surface.greenFriction, ball.friction),
-  }
-}
-
 export function Ball({
   handle,
   start,
@@ -64,7 +52,6 @@ export function Ball({
   floorAt,
   loops,
   barrels,
-  ceilings,
   onStopped,
   onOut,
 }: BallProps) {
@@ -86,8 +73,6 @@ export function Ball({
   )
   /** Мяч на этом шаге катится по трассе (не в петле): после шага гасим подлёт от бортика. */
   const hopArmed = useRef(false)
-  /** Положение мяча перед шагом физики: для поправки под потолок после шага. */
-  const beforeStepPos = useRef<XYZ>({ x: 0, y: 0, z: 0 })
   const rider = useMemo(
     () =>
       createLoopRider(
@@ -126,18 +111,6 @@ export function Ball({
       floorAt,
     )
     if (up) body.setLinvel(up, true)
-    // Потолок держит мяч, поднимающийся под ним снизу.
-    const capped = capCeiling(
-      ceilings,
-      body.translation(),
-      body.linvel(),
-      cfg.radius,
-      world.timestep,
-      ceilingSurface(cfg),
-    )
-    if (capped) body.setLinvel(capped, true)
-    const bp = body.translation()
-    beforeStepPos.current = { x: bp.x, y: bp.y, z: bp.z }
     ccd.update(world, body, world.timestep)
     const v = body.linvel()
     prevVel.current = { x: v.x, y: v.y, z: v.z }
@@ -167,21 +140,7 @@ export function Ball({
   useAfterPhysicsStep(() => {
     const body = handle.body.current
     if (!body) return
-    if (hopArmed.current) {
-      hop.after(body)
-      const pulled = pullUnderCeiling(
-        ceilings,
-        beforeStepPos.current,
-        body.translation(),
-        body.linvel(),
-        getPhysicsConfig().ball.radius,
-        ceilingSurface(getPhysicsConfig().ball),
-      )
-      if (pulled) {
-        body.setTranslation(pulled.position, true)
-        body.setLinvel(pulled.velocity, true)
-      }
-    }
+    if (hopArmed.current) hop.after(body)
     const p = body.translation()
 
     // Мяч катится только в фазе rolling: остановку и аут проверяем лишь в ней.

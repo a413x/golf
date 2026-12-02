@@ -9,7 +9,6 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { Euler, Quaternion } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { followRisingFloor, rollingResistanceFactor } from '../core/ball-motion'
-import { capCeiling, pullUnderCeiling } from '../core/ceiling'
 import type { ColliderDef } from '../core/colliders'
 import {
   buildCourse,
@@ -30,11 +29,6 @@ import { collisionGroupsFor, FLOOR_COLLISION_GROUPS } from './collision-groups'
 import { TILE_CATALOG } from './tiles/catalog'
 
 const DT = 1 / 60
-/** Потолок — поверхность газона; трение с мячом по правилу Min, отскок по Max (как у боксов). */
-const CEILING = {
-  restitution: C.surface.greenRestitution,
-  friction: Math.min(C.surface.greenFriction, C.ball.friction),
-}
 const R = C.ball.radius
 /** Допустимый подъём мяча над полом при качении, м. */
 const MAX_LIFT = 0.003
@@ -107,32 +101,15 @@ function makeWorld(course: Course) {
   const ccd = createBallCcd(RAPIER, R)
   /**
    * Шаг как в игре: быстрый мяч ведём вдоль поднимающегося пола (followRisingFloor),
-   * CCD включается, только когда впереди бортик (ball-ccd.ts), потолки — формулой (core/ceiling.ts).
+   * CCD включается, только когда впереди бортик (ball-ccd.ts).
    */
   const step = () => {
     const up = followRisingFloor(ball.translation(), ball.linvel(), R, DT, (x, z) =>
       floorHeightAt(course, x, z),
     )
     if (up) ball.setLinvel(up, true)
-    // Как Ball.tsx: невидимые потолки (core/ceiling.ts).
-    const capped = capCeiling(course.ceilings, ball.translation(), ball.linvel(), R, DT, CEILING)
-    if (capped) ball.setLinvel(capped, true)
     ccd.update(world, ball, DT)
-    const bp = ball.translation()
-    const before = { x: bp.x, y: bp.y, z: bp.z }
     world.step()
-    const pulled = pullUnderCeiling(
-      course.ceilings,
-      before,
-      ball.translation(),
-      ball.linvel(),
-      R,
-      CEILING,
-    )
-    if (pulled) {
-      ball.setTranslation(pulled.position, true)
-      ball.setLinvel(pulled.velocity, true)
-    }
   }
   return { world, ball, step }
 }
@@ -249,6 +226,8 @@ describe('бортики держат удар максимальной силы
 
   /** Центр мяча над полом, при котором он перелетает бортик (верх бортика 0,24 над полом), м. */
   const OVER_WALL = 0.2
+  /** Сколько последних шагов в клетках трассы смотреть, когда мяч покинул трассу. */
+  const RECENT_STEPS = 8
 
   it.each(levels.map((l) => [l.id, l] as const))(
     '%s: мяч не вылетает сквозь бортики ни в одном направлении',
@@ -264,14 +243,19 @@ describe('бортики держат удар максимальной силы
         ball.setLinvel({ x: Math.sin(a) * v, y: 0, z: Math.cos(a) * v }, true)
         // Высота мяча над полом, когда он покинул клетки трассы: выше бортика — честный вылет
         // (невидимых продолжений бортиков нет), ниже — пролетел сквозь бортик.
+        // Берётся наибольшая высота за последние шаги в клетках трассы: за диагональю поворота мяч
+        // ещё в клетке, но уже по ту сторону бортика и снижается.
         let exitLift: number | null = null
-        let last: { y: number; floor: number } | null = null
+        const recent: number[] = []
         for (let i = 0; i < 240; i++) {
           step()
           const q = ball.translation()
-          const floor = floorHeightAt(course, q.x, q.z, q.y)
-          if (floor !== null) last = { y: q.y, floor }
-          else if (exitLift === null && last) exitLift = last.y - last.floor
+          // Пол под мячом: не выше его низа (в спирали мяч вылетает между этажами, под верхним полом).
+          const floor = floorHeightAt(course, q.x, q.z, q.y - 0.2)
+          if (floor !== null) {
+            recent.push(q.y - floor)
+            if (recent.length > RECENT_STEPS) recent.shift()
+          } else if (exitLift === null && recent.length > 0) exitLift = Math.max(...recent)
         }
         const p = ball.translation()
         // В стакане лунки центр мяча ниже нуля — это попадание, а не вылет.
