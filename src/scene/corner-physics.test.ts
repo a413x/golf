@@ -80,7 +80,32 @@ describe('скошенный поворот', () => {
         const inCorner = Math.abs(p.x) < 0.6 && Math.abs(p.z - 3) < 0.6
         if (inCorner) entered = true
         else if (entered) break
-        if (inCorner) expect(v.x, `шаг ${i}: ${JSON.stringify(p)}`).toBeGreaterThan(-1)
+        // Обратно в дорожку, откуда приехал, — по −x в верхней половине клетки (у её выхода −x);
+        // в нижней половине мяч уже выезжает в дорожку −z, и движение вбок там — обычный отскок.
+        if (inCorner && p.z > 2.9) expect(v.x, `шаг ${i}: ${JSON.stringify(p)}`).toBeGreaterThan(-1)
+      }
+    },
+  )
+
+  // Стык с прямой: мяч, съезжающий вдоль диагонали к прямой, выезжает на неё вдоль её бортика.
+  // Был карман между прямоугольным боксом диагонали и торцом бортика прямой — мяч бился в торец.
+  it.each([2, 4, 8, 12].flatMap((v) => [0.01, 0.04].map((gap) => [v, gap] as const)))(
+    'мяч вдоль диагонали на %d м/с (зазор %d м) выезжает на прямую, а не отскакивает от стыка',
+    (speed, gap) => {
+      const tw = makeCourseWorld(course)
+      // Центр мяча на gap от лицевой стороны диагонали (x + z ≈ −0,038), посередине клетки.
+      const d = -0.038 - (R + gap) * Math.SQRT2
+      tw.ball.setTranslation({ x: 0.15, y: 0.113, z: 3 + d - 0.15 }, true)
+      for (let i = 0; i < 3; i++) tw.step()
+      tw.ball.setLinvel({ x: -speed / Math.SQRT2, y: 0, z: speed / Math.SQRT2 }, true)
+      for (let i = 0; i < 90; i++) {
+        tw.step()
+        const p = tw.ball.translation()
+        const v = tw.ball.linvel()
+        // У стыка (край клетки −x) мяч не летит обратно, к диагонали.
+        if (p.x < -0.3 && p.x > -0.8 && p.z > 3)
+          expect(v.x, `шаг ${i}: ${JSON.stringify(p)} ${JSON.stringify(v)}`).toBeLessThan(0.3)
+        if (p.x < -0.8) break
       }
     },
   )
