@@ -96,10 +96,10 @@ export const DEFAULT_PHYSICS_CONFIG: PhysicsConfig = {
     greenRestitution: 0.05,
     wallFriction: 0.1,
     wallRestitution: 0.8,
-    cornerRestitution: 0.5,
+    cornerRestitution: 0.7,
   },
   shot: {
-    maxSpeed: 25,
+    maxSpeed: 15,
     maxDrag: 1.6,
     minDrag: 0.12,
     curve: 1.6,

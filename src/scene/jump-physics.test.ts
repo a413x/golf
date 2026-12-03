@@ -66,6 +66,7 @@ function shoot(speed: number, deg = 0) {
   let landed: number | null = null
   let fellAt: { x: number; z: number } | null = null
   let maxY = -Infinity
+  let maxZ = -Infinity
   for (let i = 0; i < 600; i++) {
     tw.step()
     const p = tw.ball.translation()
@@ -74,13 +75,14 @@ function shoot(speed: number, deg = 0) {
     if (p.z > 2.25 && gap > 0.02) airborne = true
     if (airborne && landed === null && gap < 0.005) landed = p.z
     maxY = Math.max(maxY, p.y)
+    maxZ = Math.max(maxZ, p.z)
     if (p.y < -0.5) {
       fellAt = { x: p.x, z: p.z }
       break
     }
   }
   const p = tw.ball.translation()
-  return { landed, fellAt, maxY, end: { x: p.x, y: p.y, z: p.z } }
+  return { landed, fellAt, maxY, maxZ, end: { x: p.x, y: p.y, z: p.z } }
 }
 
 describe('трамплин и обрыв', () => {
@@ -97,17 +99,13 @@ describe('трамплин и обрыв', () => {
   })
 
   // Плейтест: мяч врезался в невидимое продолжение бортиков. Невидимых стенок и потолка над
-  // трамплином нет: удар максимальной силы честно уносит мяч за трассу — это аут.
+  // трамплином нет: удар максимальной силы взлетает выше бортиков и долетает до конца дорожки.
   it.each([-10, 0, 10])(
-    'удар максимальной силы под %d°: мяч взлетает высоко и улетает за трассу',
+    'удар максимальной силы под %d°: мяч взлетает выше бортиков и долетает до конца дорожки',
     (deg) => {
-      const { fellAt, maxY } = shoot(C.shot.maxSpeed, deg)
-      expect(maxY).toBeGreaterThan(0.6)
-      expect(fellAt, 'мяч остался на трассе').not.toBeNull()
-      const { min, max } = course.bounds
-      const outside =
-        fellAt!.x < min[0] || fellAt!.x > max[0] || fellAt!.z < min[2] || fellAt!.z > max[2]
-      expect(outside, `мяч упал в ${JSON.stringify(fellAt)}`).toBe(true)
+      const { maxY, maxZ } = shoot(C.shot.maxSpeed, deg)
+      expect(maxY).toBeGreaterThan(0.4)
+      expect(maxZ).toBeGreaterThan(6.5)
     },
     30_000,
   )
