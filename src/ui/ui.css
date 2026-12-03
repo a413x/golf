@@ -877,6 +877,7 @@
 
 .ui-levels__head .ui-btn {
   justify-self: start;
+  white-space: nowrap;
 }
 
 .ui-levels__title {
@@ -933,12 +934,13 @@
   filter: grayscale(0.85) brightness(0.85);
 }
 
+/* Замок закрытого уровня — в правом верхнем углу превью, как плашка «Пройден» у пройденного. */
 .ui-level__lock {
   position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: 2.6em;
+  top: 0.35em;
+  right: 0.45em;
+  font-size: 1.6em;
+  line-height: 1;
   text-shadow: 0 0.1em 0.3em rgb(0 0 0 / 0.35);
 }
 
@@ -983,11 +985,53 @@
 
 .ui-level__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5em;
   margin-top: 0.45em;
   font-size: 0.9em;
 }
 
+/* Кнопки сжимаются; если «Заново» рядом не помещается, она уходит строкой ниже во всю ширину. */
+.ui-level__actions .ui-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .ui-level__actions .ui-btn--primary {
-  flex: 1;
+  flex: 1 1 7em;
+}
+
+/* Узкий экран (телефон): карточки в две колонки — мельче текст, плашка и отступы. */
+@media (max-width: 40em) {
+  .ui-levels {
+    padding-inline: 3%;
+  }
+
+  .ui-levels__grid {
+    gap: 0.7em;
+  }
+
+  .ui-levels__title {
+    font-size: 1.6em;
+  }
+
+  .ui-level__body {
+    padding: 0.5em 0.6em 0.65em;
+    font-size: 0.85em;
+  }
+
+  .ui-level__actions .ui-btn {
+    padding-inline: 0.6em;
+  }
+
+  .ui-level__lock {
+    font-size: 1.3em;
+  }
+
+  .ui-level__done {
+    top: 0.4em;
+    right: 0.4em;
+    padding: 0.1em 0.5em;
+    font-size: 0.7em;
+  }
 }
