@@ -34,7 +34,7 @@ const CITY_RADIUS = 95
  * (до PLAZA_HOUSE_H), далеко внизу — место под трассой не пустует, а камере ничего не мешает.
  */
 const PLAZA_MARGIN = 6
-const PLAZA_HOUSE_H = 2.4
+const PLAZA_HOUSE_H = 3
 /** Разметка улиц: пунктир по оси, четыре штриха на отрезок вдоль квартала (9 м), м. */
 const DASH = { length: 1.2, step: 2.4, count: 4, width: 0.16 }
 /** Ближняя зона (от края трассы, м): дома заметно ниже уровня трассы. */
@@ -43,6 +43,20 @@ const NEAR_ZONE = 14
 const LOW_DETAIL_FROM = 62
 /** Высота тротуара квартала, м. */
 const CURB = 0.15
+/**
+ * Масштаб всех детальных домов City Kit (кроме небоскрёбов): этажи и окна у всех одного размера (дома
+ * игрушечные, как трасса). Раньше каждый дом масштабировался под высоту участка — маленькие дома
+ * под трассой рядом с большими выглядели кукольными (плейтест). Теперь на участок ставится модель,
+ * которая в него помещается.
+ */
+const HOUSE_SCALE = 2.4
+/**
+ * Масштаб небоскрёбов: свой (стеклянные башни, другой стиль окон), они стоят только в дальней зоне —
+ * большие дома там заменены небоскрёбами, и горизонт не проседает.
+ */
+const TOWER_SCALE = 4
+/** Доля одиночных (целых) кварталов в зоне небоскрёбов: там на целом квартале — небоскрёб. */
+const TALL_SINGLE = 0.65
 
 const base = `${import.meta.env.BASE_URL}models/kenney-city/`
 
@@ -114,10 +128,12 @@ function layoutCity(radius: number) {
       const maxH = underCourse
         ? PLAZA_HOUSE_H
         : edge < NEAR_ZONE
-          ? -GROUND_Y - 3
+          ? -GROUND_Y - 2.5
           : Math.min(44, 7 + (edge - NEAR_ZONE) * 0.95)
-      // Под трассой — всегда четыре маленьких дома в квартале, одиночных нет.
-      const four = underCourse || rand() < 0.7
+      // Под трассой — всегда четыре маленьких дома в квартале, одиночных нет; в зоне небоскрёбов
+      // чаще целые кварталы: небоскрёб шире четверти квартала.
+      const tallZone = !underCourse && maxH > 16
+      const four = underCourse || rand() < (tallZone ? 1 - TALL_SINGLE : 0.7)
       const size = four ? BLOCK / 2 - 0.6 : BLOCK - 1.2
       for (let k = 0; k < (four ? 4 : 1); k++) {
         const ox = four ? (k % 2 ? 1 : -1) * (BLOCK / 4) : 0
@@ -145,22 +161,37 @@ function layoutCity(radius: number) {
   const ground = mergeGeometries(parts)
   parts.forEach((p) => p.dispose())
 
-  // Дом на участок: набор моделей по высоте зоны, масштаб — под высоту, но не шире участка.
+  // Дом на участок. Детальные дома — в одном масштабе (HOUSE_SCALE): из набора зоны берётся модель,
+  // которая помещается на участок по высоте и ширине; не поместилась ни одна — участок пустой.
+  // Дальние упрощённые дома (в дымке) по-прежнему масштабируются под высоту участка.
   const placements = new Map<string, Matrix4[]>()
   const q = new Quaternion()
   const up = new Vector3(0, 1, 0)
+  const scaleOf = (m: CityModel) =>
+    (MODELS.tall as readonly CityModel[]).includes(m) ? TOWER_SCALE : HOUSE_SCALE
+  const fits = (m: CityModel, lot: (typeof lots)[number]) =>
+    m.h * scaleOf(m) <= lot.maxH && Math.max(m.w, m.d) * scaleOf(m) <= lot.size
   for (const lot of lots) {
-    const set: readonly CityModel[] =
-      lot.dist > LOW_DETAIL_FROM
-        ? MODELS.far
-        : lot.maxH <= 4.5
-          ? MODELS.near
+    let model: CityModel
+    let scale: number
+    if (lot.dist > LOW_DETAIL_FROM) {
+      model = pick(MODELS.far, rand)
+      const target = lot.maxH * (0.55 + rand() * 0.45)
+      scale = Math.min(target / model.h, lot.size / Math.max(model.w, model.d))
+    } else {
+      // Наборы по предпочтению: в зоне небоскрёбов — небоскрёбы, на четвертях квартала, куда
+      // небоскрёб не встаёт, — дома пониже.
+      const prefs: (readonly CityModel[])[] =
+        lot.maxH <= 4.5
+          ? [MODELS.near]
           : lot.maxH <= 16
-            ? MODELS.mid
-            : MODELS.tall
-    const model = pick(set, rand)
-    const target = lot.maxH * (0.55 + rand() * 0.45)
-    const scale = Math.min(target / model.h, lot.size / Math.max(model.w, model.d))
+            ? [MODELS.mid, MODELS.near]
+            : [MODELS.tall, MODELS.near]
+      const options = prefs.map((set) => set.filter((m) => fits(m, lot))).find((l) => l.length > 0)
+      if (!options) continue
+      model = pick(options, rand)
+      scale = scaleOf(model)
+    }
     const m = new Matrix4().compose(
       new Vector3(lot.x, GROUND_Y + CURB, lot.z),
       q.setFromAxisAngle(up, Math.floor(rand() * 4) * (Math.PI / 2)),
