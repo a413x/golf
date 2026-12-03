@@ -55,6 +55,11 @@ const AIR_GAP = 0.01
 export interface BallCcd {
   /** Вызывать перед каждым шагом физики. Возвращает, включена ли CCD на этот шаг. */
   update(world: RAPIER.World, body: RAPIER.RigidBody, dt: number): boolean
+  /**
+   * Мяч ведётся петлёй (положение задаёт core/loop.ts): CCD выключена. Жёсткая CCD у сеток петли
+   * обрезала шаг, и мяч то стоял, то прыгал на шаг вперёд.
+   */
+  off(body: RAPIER.RigidBody): void
 }
 
 export function createBallCcd(rapier: Rapier, radius: number): BallCcd {
@@ -99,6 +104,11 @@ export function createBallCcd(rapier: Rapier, radius: number): BallCcd {
     return speed > 0 && dot > SAME_DIRECTION * speed * lastSpeed
   }
   return {
+    off(body) {
+      if (body.isCcdEnabled()) body.enableCcd(false)
+      if (body.softCcdPrediction() !== 0) body.setSoftCcdPrediction(0)
+      remember(body.translation(), body.linvel(), false)
+    },
     update(world, body, dt) {
       const v = body.linvel()
       // Полная скорость: на горке шар идёт вдоль склона, а не горизонтально в подъём.

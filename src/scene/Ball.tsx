@@ -92,7 +92,7 @@ export function Ball({
     // Петля ведёт мяч только в полёте после удара; возврат мяча или новая лунка — сброс.
     if (gameStore.getState().phase !== 'rolling') rider.reset()
     else if (rider.step(body, world.timestep)) {
-      ccd.update(world, body, world.timestep)
+      ccd.off(body)
       const lv = body.linvel()
       prevVel.current = { x: lv.x, y: lv.y, z: lv.z }
       return

@@ -133,7 +133,7 @@ export function makeCourseWorld(
       if (!hooksLast) beforeStep?.(tw)
       // Как Ball.tsx: в петле мяч ведётся по её окружности, остальное в этом шаге не нужно.
       if (rider.step(ball, DT)) {
-        ccd.update(world, ball, DT)
+        ccd.off(ball)
         if (hooksLast) beforeStep?.(tw)
         world.step()
         return

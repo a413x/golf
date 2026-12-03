@@ -65,13 +65,23 @@ export type LoopStep =
 /** Положение центра мяча и касательная в петле при угле theta и смещении вбок offset (мир). */
 function pose(loop: PlacedLoop, theta: number, ballRadius: number, offset = 0) {
   const r = LOOP.floorRadius - ballRadius
-  const local: Vec3 = [
-    (LOOP.shiftX * theta) / (Math.PI * 2) + offset,
-    LOOP.centerY - r * Math.cos(theta),
-    r * Math.sin(theta),
-  ]
+  // До начала дуги (θ < 0) и после её конца (θ > 2π) — прямая полоса по полу: мяч, пойманный
+  // в зоне въезда раньше начала петли, ведётся с того места, где он есть, а не переставляется.
+  const straight = theta < 0 ? theta : theta > Math.PI * 2 ? theta - Math.PI * 2 : null
+  const arc = straight === null ? theta : theta < 0 ? 0 : Math.PI * 2
+  const local: Vec3 =
+    straight === null
+      ? [
+          (LOOP.shiftX * arc) / (Math.PI * 2) + offset,
+          LOOP.centerY - r * Math.cos(arc),
+          r * Math.sin(arc),
+        ]
+      : [(LOOP.shiftX * arc) / (Math.PI * 2) + offset, LOOP.centerY - r, r * straight]
   // Касательная: d/dθ, нормированная (смещение по x мало, учитываем ради точности).
-  const t: Vec3 = [LOOP.shiftX / (Math.PI * 2), r * Math.sin(theta), r * Math.cos(theta)]
+  const t: Vec3 =
+    straight === null
+      ? [LOOP.shiftX / (Math.PI * 2), r * Math.sin(arc), r * Math.cos(arc)]
+      : [0, 0, r]
   const len = Math.hypot(t[0], t[1], t[2])
   const [px, py, pz] = rotateY(local, loop.yaw)
   const [tx, ty, tz] = rotateY([t[0] / len, t[1] / len, t[2] / len], loop.yaw)
@@ -119,7 +129,7 @@ export function enterLoop(
     }
     // Вход: полоса x = 0, перед петлёй (z ≤ 0), движется вперёд.
     if (Math.abs(lx) <= e.halfX && lz >= -e.zBack && lz <= e.zFront + reach && vz >= LOOP.minSpeed)
-      return ride(Math.max(lz, 0) / r, 1)
+      return ride(lz / r, 1)
     // Выход задом наперёд: полоса x = shiftX, за петлёй (z ≥ 0), движется назад.
     if (
       Math.abs(lx - LOOP.shiftX) <= e.halfX &&
@@ -127,7 +137,7 @@ export function enterLoop(
       lz >= -e.zFront - reach &&
       vz <= -LOOP.minSpeed
     )
-      return ride(Math.PI * 2 - Math.max(-lz, 0) / r, -1)
+      return ride(Math.PI * 2 + lz / r, -1)
   }
   return null
 }
@@ -223,11 +233,15 @@ export function rideLoop(
   if ((dir === 1 && next >= end) || (dir === -1 && next <= end)) {
     // На выезде — вдоль полосы, со своим смещением и скоростью вбок: составляющую касательной петли
     // вбок (смещение на соседнюю полосу) не добавляем — с ней мяч уходил к бортику и мимо въезда.
-    const { position } = pose(ride.loop, end, ballRadius, offset)
+    // Отпускается там, где он сейчас; до конца дуги его довезёт шаг физики.
+    const { position } = pose(ride.loop, theta, ballRadius, ride.offset)
     const [ax, , az] = rotateY([0, 0, Math.max(speed, 0) * dir], ride.loop.yaw)
     return { kind: 'release', position, velocity: { x: ax + sideX, y: 0, z: az + sideZ } }
   }
-  const { position, tangent } = pose(ride.loop, next, ballRadius, offset)
+  // Мяч ставится в текущую точку дуги со скоростью по касательной, дальше его сдвигает шаг физики —
+  // к следующей точке. Раньше он ставился сразу в следующую точку, и шаг физики сдвигал его ещё раз:
+  // на въезде мяч прыгал вперёд на длину шага (плейтест).
+  const { position, tangent } = pose(ride.loop, theta, ballRadius, ride.offset)
   const s = speed * dir
   return {
     kind: 'ride',
