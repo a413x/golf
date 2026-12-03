@@ -94,7 +94,6 @@ export function createBallCcd(rapier: Rapier, radius: number): BallCcd {
   const stalled = (p: RAPIER.Vector, v: RAPIER.Vector, dt: number) => {
     if (!last.ccd) return false
     const lastSpeed = Math.hypot(last.vx, last.vy, last.vz)
-    // Только на подъёме: на ровном полу у бортика CCD нужна всегда (пробивание, отскок).
     const moved = Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z)
     if (moved >= lastSpeed * dt * STALL) return false
     // Дошёл до бортика — его остановила CCD у стенки, это не застревание.

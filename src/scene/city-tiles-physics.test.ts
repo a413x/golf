@@ -77,8 +77,9 @@ describe('городские тайлы: мяч проходит', () => {
     ['narrow-block', 0],
   ]
   it.each(passable)('%s (x = %d): мяч проезжает клетку и не проваливается в пол', (type, x) => {
-    // Вал крутой (~34°): быстрый мяч с него взлетает, как с трамплина, — это честно.
-    const speeds = type.startsWith('hill') ? [2.5, 5] : [2.5, 5, 10]
+    // Вал крутой (~34°): быстрый мяч с него взлетает, как с трамплина, — это честно. Вал мяч
+    // переваливает примерно с 2,4 м/с; у самого порога он может остановиться на плоской вершине.
+    const speeds = type.startsWith('hill') ? [3, 5] : [2.5, 5, 10]
     for (const speed of speeds) {
       const { maxZ, minGap, end } = roll(type, speed, x)
       expect(maxZ, `${speed} м/с: мяч в ${JSON.stringify(end)}`).toBeGreaterThan(2.6)

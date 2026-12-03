@@ -54,6 +54,8 @@ describe('скошенный поворот', () => {
         tw.step()
         const p = tw.ball.translation()
         const v = tw.ball.linvel()
+        // Первый проход: мяч ушёл в выходную дорожку — дальше он может вернуться от её конца.
+        if (p.x < -0.8) break
         // У внутреннего угла (выход поворота) мяч не должен лететь обратно, к диагонали.
         const bounced = p.x > -0.6 && p.x < -0.2 && p.z < 3 && v.x > 0.3
         expect(bounced, `шаг ${i}: ${JSON.stringify(p)} ${JSON.stringify(v)}`).toBe(false)
