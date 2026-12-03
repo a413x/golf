@@ -116,17 +116,18 @@ export function enterLoop(
     )
     const [vx, , vz] = rotateY([v.x, v.y, v.z], -loop.yaw)
     const e = LOOP.entry
+    // Мяч, сорвавшийся в петле и упавший на её пол, подхватывается снова — там, где коснулся пола,
+    // со скоростью вдоль пола (удар поперёк гасится). Иначе он катился по сетке петли, а на ней
+    // движок держит мяч рывками (плейтест: медленный мяч, не прошедший петлю, дёргался).
+    const caught = catchOnLoopFloor(loop, lx, ly, lz, vx, v.y, vz, r, dt)
+    if (caught) return caught
     // Подпрыгнувший мяч (отскок от бортика на скорости) тоже ведётся: иначе он влетал в петлю
     // по физике сетки и проваливался.
     if (ly > 0.063 + ballRadius + LOOP.entry.maxHop) continue
     // Скорость вдоль дуги — без боковой: та сохраняется отдельно (drift).
     const speed = Math.hypot(v.y, vz)
     const reach = Math.abs(vz) * dt * 1.5
-    const ride = (theta: number, dir: 1 | -1): LoopRide => {
-      const lane = (LOOP.shiftX * theta) / (Math.PI * 2)
-      const offset = Math.max(-LOOP.laneHalf, Math.min(LOOP.laneHalf, lx - lane))
-      return { loop, theta, dir, speed, offset, drift: vx }
-    }
+    const ride = (theta: number, dir: 1 | -1) => makeRide(loop, theta, dir, speed, lx, vx)
     // Вход: полоса x = 0, перед петлёй (z ≤ 0), движется вперёд.
     if (Math.abs(lx) <= e.halfX && lz >= -e.zBack && lz <= e.zFront + reach && vz >= LOOP.minSpeed)
       return ride(lz / r, 1)
@@ -140,6 +141,57 @@ export function enterLoop(
       return ride(Math.PI * 2 + lz / r, -1)
   }
   return null
+}
+
+/** Состояние ведения с углом theta: смещение вбок — от середины дорожки при этом угле. */
+function makeRide(
+  loop: PlacedLoop,
+  theta: number,
+  dir: 1 | -1,
+  speed: number,
+  lx: number,
+  vx: number,
+): LoopRide {
+  const lane = (LOOP.shiftX * Math.min(Math.max(theta, 0), Math.PI * 2)) / (Math.PI * 2)
+  const offset = Math.max(-LOOP.laneHalf, Math.min(LOOP.laneHalf, lx - lane))
+  return { loop, theta, dir, speed, offset, drift: vx }
+}
+
+/** Края петли по углу, где мяч ловится на её полу: внизу у входа и выхода — зоны въезда. */
+const CATCH_FROM = 0.35
+/** Запас перехвата до окружности пола петли, м. */
+const CATCH_GAP = 0.03
+
+/**
+ * Мяч летит внутри петли и коснулся её пола (центр на окружности, движется наружу, над дорожкой) —
+ * ведение с этого места. Скорость — вдоль окружности, направление — по её знаку.
+ */
+function catchOnLoopFloor(
+  loop: PlacedLoop,
+  lx: number,
+  ly: number,
+  lz: number,
+  vx: number,
+  vy: number,
+  vz: number,
+  r: number,
+  dt: number,
+): LoopRide | null {
+  const dy = ly - LOOP.centerY
+  const d = Math.hypot(lz, dy)
+  // Скорость наружу (в пол петли); где мяч будет через шаг — пол модели местами на 2 см ближе
+  // к центру расчётной окружности, и физика ударяла мяч о сетку раньше перехвата.
+  const outward = (vz * lz + vy * dy) / d
+  if (d + Math.max(outward, 0) * dt < r - CATCH_GAP || d > r + 0.1) return null
+  let theta = Math.atan2(lz, -dy)
+  if (theta < 0) theta += Math.PI * 2
+  if (theta < CATCH_FROM || theta > Math.PI * 2 - CATCH_FROM) return null
+  const lane = (LOOP.shiftX * theta) / (Math.PI * 2)
+  if (Math.abs(lx - lane) > LOOP.laneHalf + 0.1) return null
+  // Наружу (в пол) — иначе мяч только что сорвался и летит внутрь петли.
+  if (outward <= 0.1) return null
+  const along = vz * Math.cos(theta) + vy * Math.sin(theta)
+  return makeRide(loop, theta, along >= 0 ? 1 : -1, Math.abs(along), lx, vx)
 }
 
 /**
@@ -203,6 +255,19 @@ export function rideLoop(
   const [sideX, , sideZ] = rotateY([drift, 0, 0], ride.loop.yaw)
   // Касательная составляющая гравитации тормозит подъём и разгоняет спуск (с учётом направления).
   let speed = ride.speed - dir * gravity * Math.sin(theta) * dt - rollingDecel * dt
+  // Остановился в нижней половине (пол держит и неподвижный мяч) — разворачивается и едет обратно
+  // по той же дуге. Раньше он отпускался и скатывался по сетке петли рывками.
+  if (speed <= 0 && Math.cos(theta) >= 0) {
+    const back: LoopRide = { ...ride, dir: dir === 1 ? -1 : 1, speed: Math.max(-speed, 0) }
+    const { position, tangent } = pose(ride.loop, theta, ballRadius, ride.offset)
+    const s = back.speed * back.dir
+    return {
+      kind: 'ride',
+      ride: { ...back, offset, drift },
+      position,
+      velocity: { x: tangent.x * s + sideX, y: tangent.y * s, z: tangent.z * s + sideZ },
+    }
+  }
   // Держит ли пол: прижимающая сила v²/r + g·cos θ ≥ 0.
   if (speed <= 0 || speed * speed < -gravity * r * Math.cos(theta)) {
     const { position, tangent } = pose(ride.loop, theta, ballRadius, offset)
