@@ -18,6 +18,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Vector3, type Material } from 'three'
 import type { ColliderDef, SurfaceMaterial } from '../../core/colliders'
+import { surfaceParams } from '../../core/surface'
 import { cellCenter, degToRad, rotateY, tileAtCell } from '../../core/course'
 import type { Vec3 } from '../../core/math'
 import { obstaclePose, type Pose } from '../../core/obstacle-motion'
@@ -85,8 +86,7 @@ function useSurface() {
   const { rapier } = useRapier()
   const average = rapier.CoefficientCombineRule.Average
   return (material: SurfaceMaterial = 'wall') => ({
-    friction: material === 'wall' ? surface.wallFriction : surface.greenFriction,
-    restitution: material === 'wall' ? surface.wallRestitution : surface.greenRestitution,
+    ...surfaceParams(material, surface),
     frictionCombineRule: average,
     restitutionCombineRule: average,
   })

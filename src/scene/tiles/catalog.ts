@@ -463,7 +463,8 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
         size: [WALL_T, h, 1.3],
         position: [0.0165, y, 0.0165],
         rotation: [0, -Math.PI / 4, 0],
-        material: 'wall',
+        // Меньший отскок: мяч от внешнего бортика заворачивает, а не бьётся во внутренний угол.
+        material: 'corner',
       },
       { shape: 'box', size: [WALL_T, h, WALL_T], position: [-0.45, y, -0.45], material: 'wall' },
     ],

@@ -7,6 +7,7 @@ import type { ColliderDef, SurfaceMaterial } from '../core/colliders'
 import type { Course, CourseTileDef, PlacedTile } from '../core/course'
 import { collisionGroupsFor, FLOOR_COLLISION_GROUPS } from './collision-groups'
 import { usePhysicsConfig } from './usePhysicsConfig'
+import { surfaceParams } from '../core/surface'
 import { HoleDecor } from './HoleDecor'
 import { ALL_MODELS, rollVertex, TILE_CATALOG } from './tiles/catalog'
 import {
@@ -138,8 +139,7 @@ function useSurface() {
   const { rapier } = useRapier()
   const average = rapier.CoefficientCombineRule.Average
   return (material: SurfaceMaterial = 'green') => ({
-    friction: material === 'wall' ? surface.wallFriction : surface.greenFriction,
-    restitution: material === 'wall' ? surface.wallRestitution : surface.greenRestitution,
+    ...surfaceParams(material, surface),
     frictionCombineRule: average,
     restitutionCombineRule: average,
   })

@@ -4,9 +4,10 @@
  * (адаптивная CCD, сопротивление качению, пока мяч касается пола). Перед вызовом — RAPIER.init().
  */
 import RAPIER from '@dimforge/rapier3d-compat'
+import { surfaceParams } from '../core/surface'
 import { Euler, Quaternion } from 'three'
 import { followRisingFloor, rollingResistanceFactor } from '../core/ball-motion'
-import type { ColliderDef } from '../core/colliders'
+import type { ColliderDef, SurfaceMaterial } from '../core/colliders'
 import { floorHeightAt, rotateY, type Course } from '../core/course'
 import type { Vec3 } from '../core/math'
 import { DEFAULT_PHYSICS_CONFIG as C } from '../core/physics-config'
@@ -18,10 +19,11 @@ import { collisionGroupsFor, FLOOR_COLLISION_GROUPS } from './collision-groups'
 
 export const DT = 1 / 60
 
-function withSurface(d: RAPIER.ColliderDesc, wall: boolean) {
+function withSurface(d: RAPIER.ColliderDesc, material: SurfaceMaterial | undefined) {
+  const { friction, restitution } = surfaceParams(material, C.surface)
   return d
-    .setFriction(wall ? C.surface.wallFriction : C.surface.greenFriction)
-    .setRestitution(wall ? C.surface.wallRestitution : C.surface.greenRestitution)
+    .setFriction(friction)
+    .setRestitution(restitution)
     .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Average)
     .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Average)
 }
@@ -41,9 +43,8 @@ function addBox(
   const d = RAPIER.ColliderDesc.cuboid(def.size[0] / 2, def.size[1] / 2, def.size[2] / 2)
     .setTranslation(at[0] + x, at[1] + y, at[2] + z)
     .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
-  const wall = def.material === 'wall'
   world.createCollider(
-    withSurface(d, wall).setCollisionGroups(collisionGroupsFor(def.material)),
+    withSurface(d, def.material).setCollisionGroups(collisionGroupsFor(def.material)),
     body,
   )
 }
@@ -58,7 +59,7 @@ export function addTrackMeshes(world: RAPIER.World, body: RAPIER.RigidBody, cour
       RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES,
     )
     world.createCollider(
-      withSurface(d, wall).setCollisionGroups(
+      withSurface(d, wall ? 'wall' : 'green').setCollisionGroups(
         wall ? collisionGroupsFor('wall') : FLOOR_COLLISION_GROUPS,
       ),
       body,
@@ -93,7 +94,7 @@ export function makeCourseWorld(
     new Uint32Array(course.floorMesh.indices),
     RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES,
   )
-  world.createCollider(withSurface(mesh, false).setCollisionGroups(FLOOR_COLLISION_GROUPS), fixed)
+  world.createCollider(withSurface(mesh, 'green').setCollisionGroups(FLOOR_COLLISION_GROUPS), fixed)
   addTrackMeshes(world, fixed, course)
   for (const f of course.floors) addBox(world, fixed, f, [0, 0, 0], 0)
   for (const h of course.holes) for (const c of h.colliders) addBox(world, fixed, c, [0, 0, 0], 0)

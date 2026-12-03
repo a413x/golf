@@ -254,7 +254,9 @@ describe.each(HARD_SHOTS)('уровень %s: сильные удары', (id, c
     for (let i = 0; i < 1500; i++) {
       tw.step()
       const p = tw.ball.translation()
-      const floor = floorHeightAt(course, p.x, p.z, p.y - 0.2)
+      const below = floorHeightAt(course, p.x, p.z, p.y - 0.2)
+      // Пол над мячом (под этажом) не в счёт.
+      const floor = below !== null && below <= p.y ? below : null
       if (floor !== null) {
         recent.push(p.y - floor)
         if (recent.length > 8) recent.shift()

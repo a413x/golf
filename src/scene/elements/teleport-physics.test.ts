@@ -5,6 +5,7 @@
  * сторону выхода с тем же модулем скорости, не проваливается на выходе и не попадает в петлю.
  */
 import RAPIER from '@dimforge/rapier3d-compat'
+import { isWallMaterial } from '../../core/surface'
 import { Euler, Quaternion } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { rollingResistanceFactor } from '../../core/ball-motion'
@@ -56,7 +57,7 @@ function addBox(
   const d = RAPIER.ColliderDesc.cuboid(def.size[0] / 2, def.size[1] / 2, def.size[2] / 2)
     .setTranslation(at[0] + x, at[1] + y, at[2] + z)
     .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
-  world.createCollider(surface(d, def.material === 'wall'), body)
+  world.createCollider(surface(d, isWallMaterial(def.material)), body)
 }
 
 const v3 = (p: { x: number; y: number; z: number }): Vec3 => [p.x, p.y, p.z]

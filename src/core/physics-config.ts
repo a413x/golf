@@ -35,6 +35,8 @@ export interface PhysicsConfig {
     /** Стенки (`wall`): низкое трение, высокая упругость. */
     wallFriction: number
     wallRestitution: number
+    /** Диагональный бортик скошенного поворота (`corner`): отскок меньше, мяч заворачивает. */
+    cornerRestitution: number
   }
   shot: {
     /** Скорость мяча при ударе максимальной силы, м/с. Импульс = масса × скорость. */
@@ -94,6 +96,7 @@ export const DEFAULT_PHYSICS_CONFIG: PhysicsConfig = {
     greenRestitution: 0.05,
     wallFriction: 0.1,
     wallRestitution: 0.8,
+    cornerRestitution: 0.5,
   },
   shot: {
     maxSpeed: 25,

@@ -12,7 +12,7 @@
     { "type": "straight", "cell": [2, 0], "rot": 90 },
     { "type": "straight", "cell": [1, 0], "rot": 90 },
     { "type": "skew-corner", "cell": [0, 0], "rot": 180 },
-    { "type": "open", "cell": [0, 1], "rot": 0 },
+    { "type": "straight", "cell": [0, 1], "rot": 0 },
     { "type": "skew-corner", "cell": [0, 2], "rot": 270 },
     { "type": "straight", "cell": [1, 2], "rot": 90 },
     { "type": "jump", "cell": [2, 2], "rot": 90 },

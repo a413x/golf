@@ -6,10 +6,11 @@
  * под ровным полом, бортики и лунки. Препятствия не нужны: проверяется только пол.
  */
 import RAPIER from '@dimforge/rapier3d-compat'
+import { isWallMaterial, surfaceParams } from '../core/surface'
 import { Euler, Quaternion } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { followRisingFloor, rollingResistanceFactor } from '../core/ball-motion'
-import type { ColliderDef } from '../core/colliders'
+import type { ColliderDef, SurfaceMaterial } from '../core/colliders'
 import {
   buildCourse,
   degToRad,
@@ -37,10 +38,11 @@ beforeAll(async () => {
   await RAPIER.init()
 })
 
-function withSurface(d: RAPIER.ColliderDesc, wall: boolean) {
+function withSurface(d: RAPIER.ColliderDesc, material: SurfaceMaterial | undefined) {
+  const { friction, restitution } = surfaceParams(material, C.surface)
   return d
-    .setFriction(wall ? C.surface.wallFriction : C.surface.greenFriction)
-    .setRestitution(wall ? C.surface.wallRestitution : C.surface.greenRestitution)
+    .setFriction(friction)
+    .setRestitution(restitution)
     .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Average)
     .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Average)
 }
@@ -60,9 +62,8 @@ function addBox(
   const d = RAPIER.ColliderDesc.cuboid(def.size[0] / 2, def.size[1] / 2, def.size[2] / 2)
     .setTranslation(at[0] + x, at[1] + y, at[2] + z)
     .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
-  const wall = def.material === 'wall'
   world.createCollider(
-    withSurface(d, wall).setCollisionGroups(collisionGroupsFor(def.material)),
+    withSurface(d, def.material).setCollisionGroups(collisionGroupsFor(def.material)),
     body,
   )
 }
@@ -76,7 +77,7 @@ function makeWorld(course: Course) {
     new Uint32Array(course.floorMesh.indices),
     RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES,
   )
-  world.createCollider(withSurface(mesh, false).setCollisionGroups(FLOOR_COLLISION_GROUPS), fixed)
+  world.createCollider(withSurface(mesh, 'green').setCollisionGroups(FLOOR_COLLISION_GROUPS), fixed)
   addTrackMeshes(world, fixed, course)
   for (const f of course.floors) addBox(world, fixed, f, [0, 0, 0], 0)
   for (const h of course.holes) for (const c of h.colliders) addBox(world, fixed, c, [0, 0, 0], 0)
@@ -198,7 +199,7 @@ describe('плавность качения', () => {
   })
 })
 
-const isWall = (c: ColliderDef) => c.material === 'wall'
+const isWall = (c: ColliderDef) => isWallMaterial(c.material)
 
 describe('бортики держат удар максимальной силы (N-20)', () => {
   const levels = levelFiles
@@ -251,7 +252,9 @@ describe('бортики держат удар максимальной силы
           step()
           const q = ball.translation()
           // Пол под мячом: не выше его низа (в спирали мяч вылетает между этажами, под верхним полом).
-          const floor = floorHeightAt(course, q.x, q.z, q.y - 0.2)
+          const below = floorHeightAt(course, q.x, q.z, q.y - 0.2)
+          // Пол над мячом (под этажом) не в счёт: мяч ушёл с трассы под верхний тайл.
+          const floor = below !== null && below <= q.y ? below : null
           if (floor !== null) {
             recent.push(q.y - floor)
             if (recent.length > RECENT_STEPS) recent.shift()

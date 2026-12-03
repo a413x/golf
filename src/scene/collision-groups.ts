@@ -3,6 +3,9 @@
  * Пол трассы — сетка, страховочные боксы, горки, пол и стакан лунки — в группе FLOOR: мяч с ним
  * сталкивается как обычно, а проверочный шар адаптивной CCD (ball-ccd.ts) его не видит.
  */
+import type { SurfaceMaterial } from '../core/colliders'
+import { isWallMaterial } from '../core/surface'
+
 const FLOOR_BIT = 1 << 1
 const DEFAULT_BIT = 1 << 0
 const ALL = 0xffff
@@ -26,8 +29,8 @@ export const CCD_LID_PROBE_GROUPS = (DEFAULT_BIT << 16) | FLOOR_BIT
  * (так в игре пропали бортики, а тесты, где группы ставились явно, этого не заметили).
  * Используется и в Level.tsx, и в тестовых мирах.
  */
-export function collisionGroupsFor(material: 'green' | 'wall' | undefined): number {
-  return material === 'wall' ? DEFAULT_COLLISION_GROUPS : FLOOR_COLLISION_GROUPS
+export function collisionGroupsFor(material: SurfaceMaterial | undefined): number {
+  return isWallMaterial(material) ? DEFAULT_COLLISION_GROUPS : FLOOR_COLLISION_GROUPS
 }
 
 /**

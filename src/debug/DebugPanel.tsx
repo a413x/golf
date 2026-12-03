@@ -30,6 +30,7 @@ const RANGES: { [G in keyof PhysicsConfig]: { [K in keyof PhysicsConfig[G]]: Ran
     greenRestitution: { min: 0, max: 1, step: 0.01 },
     wallFriction: { min: 0, max: 2, step: 0.01 },
     wallRestitution: { min: 0, max: 1, step: 0.01 },
+    cornerRestitution: { min: 0, max: 1, step: 0.01 },
   },
   shot: {
     maxSpeed: { min: 1, max: 30, step: 0.1 },
