@@ -60,4 +60,28 @@ describe('скошенный поворот', () => {
       }
     },
   )
+
+  // Встречное направление — из выходной дорожки вдоль её бортиков, в том числе вдоль внутреннего,
+  // мимо столбика во внутреннем углу (его угол торчал в дорожку, мяч отлетал назад).
+  it.each([0.34, 0.2, -0.2, -0.34].flatMap((z) => [2, 4, 8, 12].map((v) => [z, v] as const)))(
+    'мяч из выходной дорожки (z = %d) на %d м/с не отлетает назад',
+    (dz, speed) => {
+      const tw = makeCourseWorld(course)
+      tw.ball.setTranslation({ x: -1.6, y: 0.113, z: 3 + dz }, true)
+      for (let i = 0; i < 3; i++) tw.step()
+      tw.ball.setLinvel({ x: speed, y: 0, z: 0 }, true)
+      tw.ball.setAngvel({ x: 0, y: 0, z: -speed / R }, true)
+      let entered = false
+      for (let i = 0; i < 120; i++) {
+        tw.step()
+        const p = tw.ball.translation()
+        const v = tw.ball.linvel()
+        // Первый проход через клетку поворота — не назад, в дорожку, из которой мяч приехал (−x).
+        const inCorner = Math.abs(p.x) < 0.6 && Math.abs(p.z - 3) < 0.6
+        if (inCorner) entered = true
+        else if (entered) break
+        if (inCorner) expect(v.x, `шаг ${i}: ${JSON.stringify(p)}`).toBeGreaterThan(-1)
+      }
+    },
+  )
 })

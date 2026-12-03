@@ -158,9 +158,12 @@ describe('уровень «Трамплин» (08-jump)', () => {
     expect(shootFromStart(5).y).toBeLessThan(-0.4)
   })
 
-  it.each([7, 8, 10, 12])('удар %d м/с перелетает первый обрыв и остаётся на трассе', (speed) => {
+  // Дальше мяч может честно вылететь и позже (бустер со вторым трамплином, конец трассы): здесь
+  // проверяется только первый обрыв — пустая клетка x = 3 у старта.
+  it.each([7, 8, 10, 12])('удар %d м/с перелетает первый обрыв', (speed) => {
     const end = shootFromStart(speed)
-    expect(end.y, `мяч в ${JSON.stringify(end)}`).toBeGreaterThan(0)
+    const inFirstGap = end.y < 0 && Math.abs(end.z) < 0.6 && end.x > 2.4 && end.x < 3.6
+    expect(inFirstGap, `мяч в ${JSON.stringify(end)}`).toBe(false)
   })
 
   it.each([1, 2, 3, 4, 5])(

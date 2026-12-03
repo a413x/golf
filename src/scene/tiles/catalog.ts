@@ -296,6 +296,20 @@ const NARROW_SQUARE: readonly (readonly [number, number])[] = [
  * Большой скошенный поворот skew-large-corner (блок 2×2, локальные −1…1): лицевые стороны
  * внутренней и внешней стенок — диагонали x + z ≈ −0,82 и ≈ 0,07 со скруглёнными концами у краёв.
  */
+/**
+ * Столбик во внутреннем углу скошенного и скруглённого поворотов: квадрат, повёрнутый на 45° вокруг
+ * угла клетки, — скос от (−0,5; −0,4) до (−0,4; −0,5), как у модели, вершины ровно на линиях бортиков
+ * соседних дорожек. Был квадрат 0,1×0,1 по осям — его угол торчал в дорожку на 3,5 см дальше видимого,
+ * и мяч отлетал от него назад (плейтест).
+ */
+const INNER_CORNER_POST: ColliderDef = {
+  shape: 'box',
+  size: [0.1 * Math.SQRT2, h, 0.1 * Math.SQRT2],
+  position: [-0.5, y, -0.5],
+  rotation: [0, Math.PI / 4, 0],
+  material: 'wall',
+}
+
 const SKEW_LARGE_INNER: readonly (readonly [number, number])[] = [
   [-1, 0.1],
   [-0.904, 0.081],
@@ -466,7 +480,7 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
         // Меньший отскок: мяч от внешнего бортика заворачивает, а не бьётся во внутренний угол.
         material: 'corner',
       },
-      { shape: 'box', size: [WALL_T, h, WALL_T], position: [-0.45, y, -0.45], material: 'wall' },
+      INNER_CORNER_POST,
     ],
   },
   side: { model: model('side'), colliders: [wallX(1)] },
@@ -631,7 +645,7 @@ const BASE_CATALOG: Readonly<Record<string, CourseTileDef>> = {
   'round-corner-a': {
     model: model('round-corner-a'),
     partialFloor: true,
-    colliders: [...arcWall(-0.5, -0.5, 0.9, 1, 0, Math.PI / 2, 10), post(-0.45, -0.45)],
+    colliders: [...arcWall(-0.5, -0.5, 0.9, 1, 0, Math.PI / 2, 10), INNER_CORNER_POST],
   },
   /**
    * Большой плавный поворот на 2×2 клетки: дорожка — кольцо радиусами 1,1–1,9 м вокруг угла
