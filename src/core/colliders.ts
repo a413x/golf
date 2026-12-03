@@ -5,7 +5,12 @@
  */
 import type { Vec3 } from './math'
 
-export type SurfaceMaterial = 'green' | 'wall'
+/**
+ * Поверхность коллайдера: `green` — пол и газон, `wall` — бортик, `corner` — диагональный бортик
+ * скошенного поворота: бортик, но с меньшим отскоком, чтобы мяч, катившийся вдоль внешнего бортика,
+ * заворачивал вдоль диагонали, а не отскакивал во внутренний угол поворота.
+ */
+export type SurfaceMaterial = 'green' | 'wall' | 'corner'
 
 export type ColliderDef =
   | {
