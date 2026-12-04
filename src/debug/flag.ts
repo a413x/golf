@@ -6,11 +6,14 @@ const params = new URLSearchParams(window.location.search)
  */
 export const SHOT_MODE = params.has('shot')
 
-/** Отладка включена в dev-сборке или по флагу `?debug` в URL (F-53); в режиме съёмки — нет. */
-export const DEBUG_ENABLED = (import.meta.env.DEV || params.has('debug')) && !SHOT_MODE
+/**
+ * Отладка включена только в dev-сборке (`npm run dev`); в режиме съёмки — нет. Флаг `?debug`
+ * в production временно отключён: опубликованная игра без отладочной панели и `window.__golf`.
+ */
+export const DEBUG_ENABLED = import.meta.env.DEV && !SHOT_MODE
 
 /** Доступ к игре из консоли (window.__golf, __golfBall): в отладке и в режиме съёмки. */
 export const EXPOSE_API = DEBUG_ENABLED || SHOT_MODE
 
-/** Debug-рендер коллайдеров Rapier по умолчанию только по явному `?debug`, в dev — переключателем в leva. */
-export const PHYSICS_DEBUG_DEFAULT = params.has('debug') && !SHOT_MODE
+/** Debug-рендер коллайдеров Rapier по умолчанию — по `?debug` в dev-сборке, иначе переключателем в leva. */
+export const PHYSICS_DEBUG_DEFAULT = DEBUG_ENABLED && params.has('debug')
