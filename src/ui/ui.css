@@ -521,6 +521,8 @@
   display: flex;
   align-items: center;
   gap: 1em;
+  /* max-content: с left 50% ширина «по содержимому» ограничилась бы половиной экрана. */
+  width: max-content;
   max-width: min(40em, calc(100% - 2.4em));
   padding: 0.8em 1em 0.8em 1.1em;
   border-radius: calc(var(--ui-radius) * 1.2);
@@ -561,6 +563,39 @@
 
 .ui-hint__muted {
   color: var(--ui-ink-soft);
+}
+
+/* Узкий экран: иконка мыши рядом с заголовком, список во всю ширину, кнопка снизу справа. */
+@media (max-width: 30em) {
+  .ui-hint {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.4em 0.7em;
+    bottom: 1em;
+    padding: 0.75em 0.9em;
+  }
+
+  .ui-hint__mouse svg {
+    width: 1.3em;
+  }
+
+  .ui-hint__body {
+    display: contents;
+  }
+
+  .ui-hint__body strong {
+    align-self: center;
+    margin: 0;
+  }
+
+  .ui-hint__body ul {
+    grid-column: 1 / -1;
+  }
+
+  .ui-hint .ui-btn {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
 }
 
 /* ---------- Настройки ---------- */
